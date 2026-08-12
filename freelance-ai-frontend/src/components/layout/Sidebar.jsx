@@ -5,7 +5,7 @@ import { getInitials } from '../../utils/helpers';
 import {
   LayoutDashboard, FileText, Briefcase, TrendingUp,
   MessageSquare, Zap, BarChart3, User, LogOut,
-  Sparkles, ChevronRight, PanelLeftClose, PanelLeftOpen,
+  Sparkles, ChevronRight, PanelLeftClose, PanelLeftOpen, Mail,
 } from 'lucide-react';
 
 /* ── Nexus 'N' mark SVG logo (background path removed for transparency) ── */
@@ -72,6 +72,7 @@ const NAV_ITEMS = [
   { to:'/jobs',        icon: Briefcase,        label:'Job Matching' },
   { to:'/skills',      icon: TrendingUp,       label:'Skill Gap'    },
   { to:'/proposals',   icon: Zap,              label:'Proposals'    },
+  { to:'/emails',      icon: Mail,             label:'Emails'       },
   { to:'/negotiation', icon: MessageSquare,    label:'Negotiation'  },
   { to:'/analytics',   icon: BarChart3,        label:'Analytics'    },
   { to:'/profile',     icon: User,             label:'Profile'      },

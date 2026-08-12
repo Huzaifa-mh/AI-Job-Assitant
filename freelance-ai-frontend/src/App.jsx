@@ -10,6 +10,7 @@ import Resume      from './pages/Resume';
 import Jobs        from './pages/Jobs';
 import Skills      from './pages/Skills';
 import Proposals   from './pages/Proposals';
+import Emails      from './pages/Emails';
 
 // ── Placeholder for pages not built yet ──
 import AppLayout from './components/layout/AppLayout';
@@ -75,6 +76,7 @@ function AppRoutes() {
      <Route path="/jobs"        element={<Protected><Jobs        /></Protected>} />
       <Route path="/skills"      element={<Protected><Skills      /></Protected>} />
       <Route path="/proposals"   element={<Protected><Proposals /></Protected>} />
+      <Route path="/emails"      element={<Protected><Emails    /></Protected>} />
       <Route path="/negotiation" element={<Protected><ComingSoon title="Negotiation Simulator"/></Protected>} />
       <Route path="/analytics"   element={<Protected><Analytics title="Career Analytics"    /></Protected>} />
       <Route path="/profile"     element={<Protected><Profile title="Profile"             /></Protected>} />

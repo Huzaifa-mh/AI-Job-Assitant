@@ -17,21 +17,12 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 
-app.use(errorHandler);
-
-connectDB().then((() => {
-    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-}));
-
 const path = require('path');
 
 const resumeRoutes = require('./Routes/resumeUploadRoutes');
-// add this line after your existing app.use lines:
 app.use('/api/resume', resumeRoutes);
 
 const jobRoutes = require('./Routes/jobRoutes');
-
-// add after your existing routes:
 app.use('/api/jobs', jobRoutes);
 
 const matchRoutes = require('./Routes/matchRoutes');
@@ -45,3 +36,16 @@ app.use('/api/proposals', proposalRoutes);
 
 const athenaRoutes = require('./Routes/athenaRoutes');
 app.use('/api/athena', athenaRoutes);
+
+const emailRoutes = require('./Routes/emailRoutes');
+app.use('/api/email', emailRoutes);
+
+// Must be registered after every route above — Express only routes errors to
+// middleware registered later in the stack, so mounting this earlier (as it was
+// before) meant errors thrown by routes below it fell through to Express's default
+// HTML error page instead of this JSON handler.
+app.use(errorHandler);
+
+connectDB().then((() => {
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+}));

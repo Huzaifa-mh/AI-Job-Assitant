@@ -4,7 +4,7 @@ from extractor import extract_text_from_pdf
 from skill_extractor import extract_skills
 from matcher import calculate_match
 from ai_provider import generate_content, AIProviderError
-from prompt_builder import build_prompt, build_athena_system_prompt
+from prompt_builder import build_prompt, build_athena_system_prompt, build_email_classification_prompt, build_email_draft_prompt
 from db import get_connection
 import os
 import logging
@@ -506,4 +506,149 @@ async def map_form_fields(data: FormFillRequest):
         }
 
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+VALID_EMAIL_CATEGORIES = {"INTERVIEW_INVITE", "REJECTION", "OFFER", "ACTION_REQUIRED", "OTHER"}
+MAX_EMAILS_PER_BATCH = 15
+
+
+def _parse_json_array(text: str):
+    cleaned = text.strip()
+    # Strip ```json ... ``` / ``` ... ``` fences some models wrap responses in
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if "\n" in cleaned:
+            cleaned = cleaned.split("\n", 1)[1]
+
+    start, end = cleaned.find("["), cleaned.rfind("]")
+    if start == -1 or end == -1:
+        raise ValueError("No JSON array found in AI response.")
+
+    return json.loads(cleaned[start:end + 1])
+
+
+class EmailItem(BaseModel):
+    id:      str | None = None
+    sender:  str | None = None
+    subject: str | None = None
+    date:    str | None = None
+    snippet: str | None = None
+    body:    str = ""
+
+class ClassifyEmailsRequest(BaseModel):
+    emails: list[EmailItem]
+
+@app.post("/api/ai/classify-emails")
+async def classify_emails(data: ClassifyEmailsRequest):
+    if not data.emails:
+        return {"results": []}
+
+    emails = data.emails[:MAX_EMAILS_PER_BATCH]  # safety cap regardless of caller
+
+    try:
+        prompt = build_email_classification_prompt([e.dict() for e in emails])
+        content = generate_content(prompt, temperature=0.2, max_tokens=1500)
+
+        try:
+            parsed = _parse_json_array(content)
+        except (ValueError, json.JSONDecodeError) as parse_error:
+            logger.error(f"Failed to parse email classification response: {parse_error}. Raw: {content[:500]}")
+            # Fail soft — return a generic classification per email rather than the whole batch
+            parsed = [
+                {"index": i, "category": "OTHER", "company_name": "Unknown", "summary": "Could not classify this email."}
+                for i in range(len(emails))
+            ]
+
+        results = []
+        for i, email in enumerate(emails):
+            match = next((p for p in parsed if p.get("index") == i), parsed[i] if i < len(parsed) else {})
+            category = match.get("category") if match.get("category") in VALID_EMAIL_CATEGORIES else "OTHER"
+            results.append({
+                "id":           email.id,
+                "category":     category,
+                "company_name": match.get("company_name") or "Unknown",
+                "summary":      match.get("summary") or "",
+            })
+
+        return {"results": results}
+
+    except AIProviderError as e:
+        logger.error(f"Email classification error: {str(e)}")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except Exception as e:
+        logger.error(f"Email classification error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+VALID_DRAFT_TYPES = {"COLD_OUTREACH", "FOLLOW_UP"}
+
+class EmailDraftRequest(BaseModel):
+    type:            str
+    user_id:         int
+    job_title:       str | None = None
+    company_name:    str | None = None
+    recipient_email: str | None = None
+    context_notes:   str | None = None
+    user_skills:     list[str] = []
+    recruiter_email: str | None = None  # deprecated alias for recipient_email, kept for backward compatibility
+
+def _split_subject_body(content: str):
+    lines = content.strip().split("\n")
+    if lines and lines[0].lower().startswith("subject:"):
+        subject = lines[0].split(":", 1)[1].strip()
+        body = "\n".join(lines[1:]).strip()
+        return subject, body
+    return "Regarding your application", content.strip()
+
+@app.post("/api/ai/generate-email-draft")
+async def generate_email_draft(data: EmailDraftRequest):
+    if data.type not in VALID_DRAFT_TYPES:
+        raise HTTPException(status_code=400, detail="type must be 'COLD_OUTREACH' or 'FOLLOW_UP'")
+
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT full_name FROM Users WHERE user_id = %s", (data.user_id,))
+        user_row = cursor.fetchone()
+        if not user_row:
+            cursor.close()
+            conn.close()
+            raise HTTPException(status_code=404, detail="User not found.")
+
+        # Uses the user's ACTIVE resume for context, consistent with matching/proposals.
+        cursor.execute(
+            "SELECT raw_text FROM Resumes WHERE user_id = %s AND is_active = 1",
+            (data.user_id,)
+        )
+        resume_row = cursor.fetchone()
+        cursor.close()
+        conn.close()
+
+        resume_text = (resume_row["raw_text"] if resume_row else "") or ""
+
+        prompt = build_email_draft_prompt(
+            draft_type=data.type,
+            full_name=user_row["full_name"] or "",
+            job_title=data.job_title or "",
+            company_name=data.company_name or "",
+            recipient_email=data.recipient_email or data.recruiter_email or "",
+            user_skills=data.user_skills,
+            resume_text=resume_text,
+            context_notes=data.context_notes or "",
+        )
+
+        content = generate_content(prompt, temperature=0.6, max_tokens=500)
+        subject, body = _split_subject_body(content)
+
+        return {"subject": subject, "body": body, "ai_powered": True}
+
+    except HTTPException:
+        raise
+    except AIProviderError as e:
+        logger.error(f"Email draft generation error: {str(e)}")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except Exception as e:
+        logger.error(f"Email draft generation error: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))

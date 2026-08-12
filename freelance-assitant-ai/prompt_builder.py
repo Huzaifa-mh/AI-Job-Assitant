@@ -46,6 +46,66 @@ PROMPT_BUILDERS = {
 }
 
 
+def build_email_classification_prompt(emails: list) -> str:
+    items = []
+    for i, e in enumerate(emails):
+        # Prefer the full body; fall back to Gmail's snippet if the body is empty
+        # (e.g. an email whose text couldn't be extracted from its MIME parts).
+        body_text = (e.get("body") or e.get("snippet") or "")[:1500]
+        items.append(
+            f"### Email {i}\n"
+            f"From: {e.get('sender') or 'Unknown'}\n"
+            f"Subject: {e.get('subject') or 'No subject'}\n"
+            f"Snippet: {e.get('snippet') or 'N/A'}\n"
+            f"Body:\n{body_text}\n"
+        )
+    joined = "\n".join(items)
+
+    return f"""You are an expert assistant that classifies job-related emails for a job seeker.
+For EACH email below, determine:
+- category: exactly one of "INTERVIEW_INVITE", "REJECTION", "OFFER", "ACTION_REQUIRED", "OTHER"
+- company_name: the hiring company's name, extracted or reasonably inferred from the sender/subject/body. Use "Unknown" if it truly cannot be determined.
+- summary: a short, single-sentence summary of what the email is about.
+
+Emails:
+{joined}
+
+Respond with ONLY a JSON array containing exactly {len(emails)} objects, in the SAME ORDER as the emails above.
+Each object must have exactly these keys: "index", "category", "company_name", "summary".
+Do not include any commentary, explanation, or markdown code fences — respond with raw JSON only."""
+
+
+def build_email_draft_prompt(draft_type: str, full_name: str, job_title: str, company_name: str,
+                              recipient_email: str, user_skills: list, resume_text: str,
+                              context_notes: str = "") -> str:
+    skills_line = ", ".join(user_skills) if user_skills else "not specified"
+    intent = (
+        "a cold outreach email introducing yourself to a recruiter/hiring manager for a role you're interested in"
+        if draft_type == "COLD_OUTREACH"
+        else "a polite, brief follow-up email checking on the status of a previous application or conversation"
+    )
+
+    notes_block = f"\nAdditional context to incorporate: {context_notes}\n" if context_notes else ""
+
+    return f"""You are an expert career coach writing {intent}.
+
+Candidate name: {full_name or 'the candidate'}
+Job title: {job_title or 'Not specified'}
+Company: {company_name or 'Not specified'}
+Recipient email: {recipient_email or 'Not specified'}
+Candidate's key skills: {skills_line}
+{notes_block}
+Candidate resume (for context only — do not quote it verbatim):
+{(resume_text or 'Not available.')[:3000]}
+
+Write a concise, professional, ready-to-send email. Respond in EXACTLY this format:
+Subject: <subject line>
+
+<email body>
+
+Do not include any commentary outside of the Subject line and the body."""
+
+
 def build_prompt(content_type: str, resume_text: str, job: dict, match: dict) -> str:
     builder = PROMPT_BUILDERS.get(content_type)
     if not builder:

@@ -80,3 +80,14 @@ export const proposalAPI = {
 export const athenaAPI = {
   chat: (data) => API.post('/athena/chat', data, { timeout: 60000 }),
 };
+
+// ── Email Intelligence & AI Outreach ──────────────────
+export const emailAPI = {
+  getStatus:      ()     => API.get('/email/status'),
+  getAuthUrl:     ()     => API.get('/email/auth'),
+  disconnect:     ()     => API.delete('/email/disconnect'),
+  fetchJobEmails: ()     => API.get('/email/fetch-job-emails', { timeout: 60000 }),
+  generateDraft:  (data) => API.post('/email/generate-draft',  data, { timeout: 60000 }),
+  createDraft:    (data) => API.post('/email/create-draft',    data, { timeout: 60000 }),
+  send:           (data) => API.post('/email/send',            data, { timeout: 60000 }),
+};
