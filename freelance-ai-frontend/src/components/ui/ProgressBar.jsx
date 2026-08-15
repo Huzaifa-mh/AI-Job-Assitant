@@ -13,7 +13,7 @@ export default function ProgressBar({
 
   const barColor = color === 'auto'
     ? clamped >= 70 ? T.color.success
-    : clamped >= 50 ? T.color.warning
+    : clamped >= 40 ? T.color.warning
     : T.color.danger
     : color;
 

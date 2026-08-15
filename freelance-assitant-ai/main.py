@@ -4,7 +4,8 @@ from extractor import extract_text_from_pdf
 from skill_extractor import extract_skills
 from matcher import calculate_match
 from ai_provider import generate_content, AIProviderError
-from prompt_builder import build_prompt, build_athena_system_prompt, build_email_classification_prompt, build_email_draft_prompt
+from prompt_builder import build_prompt, build_athena_system_prompt, build_email_classification_prompt, build_email_draft_prompt, build_whatsapp_job_parse_prompt
+from whatsapp_parser import extract_email, extract_phone
 from db import get_connection
 import os
 import logging
@@ -528,6 +529,21 @@ def _parse_json_array(text: str):
     return json.loads(cleaned[start:end + 1])
 
 
+def _parse_json_object(text: str):
+    cleaned = text.strip()
+    # Strip ```json ... ``` / ``` ... ``` fences some models wrap responses in
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if "\n" in cleaned:
+            cleaned = cleaned.split("\n", 1)[1]
+
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("No JSON object found in AI response.")
+
+    return json.loads(cleaned[start:end + 1])
+
+
 class EmailItem(BaseModel):
     id:      str | None = None
     sender:  str | None = None
@@ -652,3 +668,99 @@ async def generate_email_draft(data: EmailDraftRequest):
     except Exception as e:
         logger.error(f"Email draft generation error: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class MatchTextRequest(BaseModel):
+    resume_text:     str
+    job_description: str
+
+
+@app.post("/api/ai/match-text")
+async def match_text(data: MatchTextRequest):
+    """
+    Same scoring logic as /match-job (calculate_match: 70% skill-overlap + 30%
+    TF-IDF), but takes raw text directly instead of resume_id/job_id — for
+    callers scoring text that isn't backed by a Resumes/Jobs row yet (e.g. a
+    freshly-parsed WhatsApp job post).
+    """
+    resume_text = (data.resume_text or "").strip()
+    job_description = (data.job_description or "").strip()
+
+    if not resume_text or not job_description:
+        return {"match_score": 0, "matched_skills": [], "missing_skills": [], "method": "insufficient_text"}
+
+    try:
+        result = calculate_match(resume_text, job_description)
+        return {
+            "match_score":     result["match_score"],
+            "matched_skills":  result["matched_skills"],
+            "missing_skills":  result["missing_skills"],
+            "method":          result["method"],
+        }
+    except Exception as e:
+        logger.error(f"Text match error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class WhatsAppJobParseRequest(BaseModel):
+    raw_text:    str
+    sender_info: str | None = None
+    timestamp:   str | None = None
+
+
+def _empty_whatsapp_job_result() -> dict:
+    return {
+        "is_job":          False,
+        "title":           None,
+        "company_name":    None,
+        "recruiter_email": None,
+        "recruiter_phone": None,
+        "location":        None,
+        "skills":          [],
+        "summary":         "",
+    }
+
+
+@app.post("/api/ai/parse-whatsapp-job")
+async def parse_whatsapp_job(data: WhatsAppJobParseRequest):
+    raw_text = (data.raw_text or "").strip()
+    if not raw_text:
+        return _empty_whatsapp_job_result()
+
+    # Regex fallback runs unconditionally, so contact info survives even if the
+    # LLM call fails outright or the model omits it despite instructions.
+    regex_email = extract_email(raw_text)
+    regex_phone = extract_phone(raw_text)
+
+    try:
+        prompt = build_whatsapp_job_parse_prompt(raw_text, data.sender_info or "", data.timestamp or "")
+        content = generate_content(prompt, temperature=0.2, max_tokens=500)
+
+        try:
+            parsed = _parse_json_object(content)
+        except (ValueError, json.JSONDecodeError) as parse_error:
+            logger.error(f"Failed to parse WhatsApp job extraction response: {parse_error}. Raw: {content[:500]}")
+            parsed = {}
+
+    except AIProviderError as e:
+        logger.error(f"WhatsApp job parsing error: {str(e)}")
+        parsed = {}
+    except Exception as e:
+        logger.error(f"WhatsApp job parsing error: {str(e)}", exc_info=True)
+        parsed = {}
+
+    skills = parsed.get("skills")
+    if not isinstance(skills, list):
+        skills = []
+    skills = [s for s in (str(s).strip() for s in skills) if s]
+
+    return {
+        "is_job":          bool(parsed.get("is_job", False)),
+        "title":           parsed.get("title") or None,
+        "company_name":    parsed.get("company_name") or None,
+        "recruiter_email": parsed.get("recruiter_email") or regex_email,
+        "recruiter_phone": parsed.get("recruiter_phone") or regex_phone,
+        "location":        parsed.get("location") or None,
+        "skills":          skills,
+        "summary":         parsed.get("summary") or "",
+    }

@@ -106,6 +106,31 @@ Subject: <subject line>
 Do not include any commentary outside of the Subject line and the body."""
 
 
+def build_whatsapp_job_parse_prompt(raw_text: str, sender_info: str = "", timestamp: str = "") -> str:
+    return f"""You are an expert assistant that extracts structured job/freelance posting data from unstructured WhatsApp messages.
+
+Message sender: {sender_info or 'Unknown'}
+Message timestamp: {timestamp or 'Unknown'}
+Message text:
+\"\"\"
+{raw_text[:3000]}
+\"\"\"
+
+Determine whether this message is a legitimate job or freelance opportunity posting (not spam, ads unrelated to jobs, or general chat), then extract the fields below.
+
+Respond with ONLY a single JSON object, no markdown code fences, no commentary, with EXACTLY these keys:
+- "is_job": boolean — true only if this is a real job/freelance posting.
+- "title": string or null — the job title / position name.
+- "company_name": string or null — the hiring company's name, if mentioned.
+- "recruiter_email": string or null — the recruiter/HR contact email address, if present in the text.
+- "recruiter_phone": string or null — the recruiter/HR contact phone or WhatsApp number, if present in the text.
+- "location": string or null — job location, or "Remote" if stated as remote.
+- "skills": array of strings — key technical skills required (empty array if none mentioned).
+- "summary": string — a clean, neutral 2-sentence summary of the opportunity (empty string if is_job is false).
+
+If a field cannot be determined, use null (or an empty array/string for skills/summary). Respond with raw JSON only."""
+
+
 def build_prompt(content_type: str, resume_text: str, job: dict, match: dict) -> str:
     builder = PROMPT_BUILDERS.get(content_type)
     if not builder:

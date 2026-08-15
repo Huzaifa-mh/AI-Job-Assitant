@@ -1,8 +1,12 @@
-const { getPool, sql }      = require('../config/db');
-const { fetchLinkedInJobs } = require('../services/linkedinService');
+const { getPool, sql }          = require('../config/db');
+const { fetchLinkedInJobsBulk } = require('../services/linkedinService');
 
 // POST /api/jobs/fetch
-// Fetches from RapidAPI and caches into SQL Server
+// Fetches from RapidAPI and caches into SQL Server. query and country each accept
+// comma-separated multi-value input (e.g. "developer, .net, ai engineer" / "Pakistan,
+// USA, Remote") — fetchLinkedInJobsBulk fans that out into one JSearch query per
+// keyword/country pair, merges, dedupes, and strictly re-filters by date/employment
+// type before any of it reaches here.
 const fetchAndStoreJobs = async (req, res, next) => {
   try {
     const {   query = 'developer jobs in Karachi',
@@ -12,7 +16,7 @@ const fetchAndStoreJobs = async (req, res, next) => {
               num_pages = 1 } = req.body;
 
     // 1. Pull jobs from LinkedIn via RapidAPI
-    const jobs = await fetchLinkedInJobs(query, country, date_posted, employment_types, num_pages);
+    const jobs = await fetchLinkedInJobsBulk(query, country, date_posted, employment_types, num_pages);
 
     if (!jobs || jobs.length === 0)
       return res.status(404).json({ message: 'No jobs returned from API' });

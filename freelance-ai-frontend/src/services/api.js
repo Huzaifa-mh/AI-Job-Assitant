@@ -81,6 +81,16 @@ export const athenaAPI = {
   chat: (data) => API.post('/athena/chat', data, { timeout: 60000 }),
 };
 
+// ── WhatsApp Job Automation ────────────────────────────
+export const whatsappAPI = {
+  getStatus:   () => API.get('/whatsapp/status'),
+  getQrCode:   () => API.get('/whatsapp/qr'),
+  getChannels: () => API.get('/whatsapp/channels'),
+  getJobs:     () => API.get('/whatsapp/jobs'),
+  matchJob:    (id) => API.post(`/whatsapp/jobs/${id}/match`),
+  disconnect:  () => API.post('/whatsapp/disconnect'),
+};
+
 // ── Email Intelligence & AI Outreach ──────────────────
 export const emailAPI = {
   getStatus:      ()     => API.get('/email/status'),

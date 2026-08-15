@@ -1,0 +1,5 @@
+{
+  "watch": ["Controller", "Middleware", "Routes", "config", "scripts", "services", "server.js"],
+  "ignore": ["whatsapp_session/**", "Uploads/**", "node_modules/**"],
+  "ext": "js,mjs,cjs,json"
+}
