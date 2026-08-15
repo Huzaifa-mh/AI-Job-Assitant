@@ -1,5 +1,7 @@
 const { getPool, sql }          = require('../config/db');
 const { fetchLinkedInJobsBulk } = require('../services/linkedinService');
+const { extractSkills, canonicalize } = require('../utils/skillKeywords');
+const { getActiveResumeId }     = require('../services/resumeService');
 
 // POST /api/jobs/fetch
 // Fetches from RapidAPI and caches into SQL Server. query and country each accept
@@ -158,4 +160,105 @@ const clearOldJobs = async (req, res, next) => {
   }
 };
 
-module.exports = { fetchAndStoreJobs, getAllJobs, getJobById, clearOldJobs };
+// GET /api/jobs/skills-trending
+// Aggregates real skill demand across every ingested job (RapidAPI-cached Jobs +
+// parsed WhatsApp_Jobs) so the Trending Skills view reflects the user's own live
+// dataset instead of a static list. Also cross-references the caller's active
+// resume so each card can show whether the skill is already covered.
+const getSkillTrends = async (req, res, next) => {
+  try {
+    const pool = getPool();
+
+    const [jobsResult, waResult] = await Promise.all([
+      pool.request().query(`
+        SELECT TOP 500 job_id, title, company, job_url, description
+        FROM Jobs
+        ORDER BY fetched_at DESC
+      `),
+      pool.request().query(`
+        SELECT id, title, company_name, source_channel_name, skills
+        FROM WhatsApp_Jobs
+        WHERE is_job = 1
+      `),
+    ]);
+
+    const skillMap = new Map(); // key -> { label, count, jobs: [] }
+
+    const bumpSkill = (key, label, jobRef) => {
+      if (!skillMap.has(key)) skillMap.set(key, { label, count: 0, jobs: [] });
+      const entry = skillMap.get(key);
+      entry.count += 1;
+      if (entry.jobs.length < 20) entry.jobs.push(jobRef);
+    };
+
+    for (const job of jobsResult.recordset) {
+      const text = `${job.title || ''}\n${job.description || ''}`;
+      for (const key of extractSkills(text)) {
+        const { label } = canonicalize(key);
+        bumpSkill(key, label, {
+          source:  'rapidapi',
+          id:      job.job_id,
+          title:   job.title,
+          company: job.company,
+          url:     job.job_url,
+        });
+      }
+    }
+
+    for (const job of waResult.recordset) {
+      // WhatsApp jobs already carry an AI-parsed `skills` JSON array from ingestion —
+      // reuse it directly instead of re-extracting from raw text.
+      let parsedSkills = [];
+      try { parsedSkills = job.skills ? JSON.parse(job.skills) : []; } catch { parsedSkills = []; }
+
+      const keys = parsedSkills.length
+        ? extractSkills(parsedSkills.join(' '))
+        : [];
+
+      for (const key of keys) {
+        const { label } = canonicalize(key);
+        bumpSkill(key, label, {
+          source:  'whatsapp',
+          id:      job.id,
+          title:   job.title || 'WhatsApp job post',
+          company: job.company_name || job.source_channel_name || 'Unknown',
+          url:     null,
+        });
+      }
+    }
+
+    const totalJobs = jobsResult.recordset.length + waResult.recordset.length;
+
+    const skills = [...skillMap.entries()]
+      .map(([key, { label, count, jobs }]) => ({
+        key,
+        label,
+        count,
+        percentage: totalJobs ? Math.round((count / totalJobs) * 100) : 0,
+        jobs,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12);
+
+    // Cross-reference the caller's active resume so the frontend can badge each
+    // skill as already covered vs. a gap, without a second round trip.
+    let resumeSkillKeys = [];
+    const resumeId = await getActiveResumeId(req.user.user_id);
+    if (resumeId) {
+      const resumeResult = await pool.request()
+        .input('resume_id', sql.Int, resumeId)
+        .query(`SELECT raw_text FROM Resumes WHERE resume_id = @resume_id`);
+      resumeSkillKeys = extractSkills(resumeResult.recordset[0]?.raw_text || '');
+    }
+
+    res.json({
+      total_jobs:    totalJobs,
+      skills,
+      resume_skills: resumeSkillKeys,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { fetchAndStoreJobs, getAllJobs, getJobById, clearOldJobs, getSkillTrends };

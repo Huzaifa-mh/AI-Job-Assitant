@@ -73,7 +73,8 @@ const getMatchResults = async (req, res, next) => {
           j.title,
           j.company,
           j.location,
-          j.job_url
+          j.job_url,
+          LEFT(j.description, 400) AS description_preview
         FROM Job_Matches jm
         JOIN Jobs j ON jm.job_id = j.job_id
         WHERE jm.user_id = @user_id

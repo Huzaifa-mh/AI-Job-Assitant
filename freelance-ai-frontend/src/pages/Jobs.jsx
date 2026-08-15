@@ -5,6 +5,7 @@ import {
   matchTier, buildMatchReason, getEmploymentTags,
   getFileName,
 } from '../utils/helpers';
+import { useAuth } from '../context/AuthContext';
 import AppLayout     from '../components/layout/AppLayout';
 import { useAppToast } from '../components/layout/AppLayout';
 import Card          from '../components/ui/Card';
@@ -40,6 +41,7 @@ const WA_STATUS_STYLES = {
 
 export default function Jobs() {
   const toast = useAppToast();
+  const { user } = useAuth();
 
   // Data
   const [jobs,       setJobs]       = useState([]);
@@ -186,7 +188,10 @@ export default function Jobs() {
     }
   }, []);
 
-  /* ── Batch-score every fetched RapidAPI job against the active resume ── */
+  /* ── Batch-score every fetched RapidAPI job against the active resume ──
+     Only ever called from the three specific triggers below (new fetch, resume
+     switch, unscored jobs present) — never unconditionally on mount, since
+     persisted scores are already loaded from the DB via matchAPI.getResults(). ── */
   const runBatchMatch = useCallback(async () => {
     setBatchMatching(true);
     try {
@@ -202,7 +207,9 @@ export default function Jobs() {
     }
   }, []);
 
-  /* ── Initial load ── */
+  /* ── Initial load — pulls persisted jobs + persisted match_score straight from
+     the DB (matchAPI.getResults() reads the Job_Matches table as-is). No re-scoring
+     is triggered here; cards render instantly with whatever scores are on record. ── */
   useEffect(() => {
     loadJobs();
     resumeAPI.getAll().then(r => setResumes(r.data || [])).catch(() => {});
@@ -216,16 +223,45 @@ export default function Jobs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Once an active resume is known, batch-score every cached job so every
-     card renders a match badge without the user clicking "Match" per job. ── */
-  const batchMatchedRef = useRef(false);
+  /* ── STRICT auto-scoring guard (fires on mount, remount, and tab switches — never
+     unconditionally). Two independent conditions each fully suppress runBatchMatch():
+       1. Every currently loaded job already carries a valid persisted match_score
+          (typeof match_score === 'number') — nothing to compute, render instantly.
+       2. A batch pass already completed this tab session for the CURRENT active
+          resume (sessionStorage flag `scored_for_resume_<user>_<resumeId>`) — once
+          set, no further auto-triggering happens for that resume no matter how many
+          times this component remounts or the tab regains focus. A different resume
+          gets a different key, so switching resumes naturally re-evaluates from
+          scratch instead of trusting a stale flag.
+     Deliberate user actions (the "Fetch Jobs" button → fetchJobs()) still call
+     runBatchMatch() directly and are untouched by this guard. ── */
   useEffect(() => {
-    if (batchMatchedRef.current) return;
-    if (resumes.some(r => r.is_active)) {
-      batchMatchedRef.current = true;
-      runBatchMatch();
+    if (loading) return;                     // wait for the initial jobs load to settle
+    if (jobs.length === 0) return;            // nothing loaded yet to judge either way
+
+    const activeResumeId = resumes.find(r => r.is_active)?.resume_id;
+    if (!activeResumeId) return;              // no resume to score against
+
+    const sessionKey = user?.user_id
+      ? `scored_for_resume_${user.user_id}_${activeResumeId}`
+      : null;
+
+    // Guard #2 — already settled for this exact resume this session.
+    if (sessionKey && sessionStorage.getItem(sessionKey) === '1') return;
+
+    // Guard #1 — nothing unscored among the currently loaded jobs.
+    const hasUnscored = jobs.some(j => typeof matches[j.job_id]?.match_score !== 'number');
+    if (!hasUnscored) {
+      if (sessionKey) sessionStorage.setItem(sessionKey, '1');
+      return; // isScoring (batchMatching) was never set true — list rendered instantly
     }
-  }, [resumes, runBatchMatch]);
+
+    if (batchMatching) return; // a pass is already in flight (e.g. triggered by fetchJobs)
+
+    runBatchMatch().then(() => {
+      if (sessionKey) sessionStorage.setItem(sessionKey, '1');
+    });
+  }, [jobs, matches, resumes, loading, batchMatching, user, runBatchMatch]);
 
   /* ── Poll WhatsApp status while not connected; refresh QR while pending ── */
   useEffect(() => {

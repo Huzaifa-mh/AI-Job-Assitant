@@ -43,6 +43,7 @@ export const resumeAPI = {
   getMine:   ()   => API.get('/resume/my'),
   getAll:    ()   => API.get('/resume'),
   activate:  (id) => API.patch(`/resume/${id}/activate`),
+  addSkill:  (id, skill) => API.patch(`/resume/${id}/skills`, { skill }),
   remove:    (id) => API.delete(`/resume/${id}`),
 };
 
@@ -52,6 +53,7 @@ export const jobsAPI = {
   getAll:  (params) => API.get('/jobs',        { params }),
   getById: (id)     => API.get(`/jobs/${id}`),
   clear:   ()       => API.delete('/jobs/clear'),
+  getSkillTrends: () => API.get('/jobs/skills-trending'),
 };
 
 // ── Matching ──────────────────────────────────────────

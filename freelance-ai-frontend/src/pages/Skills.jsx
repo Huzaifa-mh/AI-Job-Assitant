@@ -1,46 +1,94 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { matchAPI } from '../services/api';
+import { matchAPI, resumeAPI, athenaAPI, jobsAPI } from '../services/api';
 import { parseMissingSkills, scoreColor } from '../utils/helpers';
 import { TOKENS as T } from '../utils/designTokens';
-import AppLayout   from '../components/layout/AppLayout';
+import AppLayout, { useAppToast } from '../components/layout/AppLayout';
 import Card        from '../components/ui/Card';
 import Badge       from '../components/ui/Badge';
 import Button      from '../components/ui/Button';
 import ProgressBar from '../components/ui/ProgressBar';
 import EmptyState  from '../components/ui/EmptyState';
 import Spinner     from '../components/ui/Spinner';
+import Modal       from '../components/ui/Modal';
 import {
   TrendingUp, AlertCircle, CheckCircle,
-  Sparkles, BookOpen, ArrowRight,
+  Sparkles, BookOpen, ArrowRight, Plus, X,
+  PlayCircle, FileSearch, Briefcase, Target,
+  MessageCircle, Globe, Clock, Zap, Layers,
 } from 'lucide-react';
 
-/* ── Trending skills dataset ── */
-const TRENDING = [
-  { name:'TypeScript',   demand:94, growth:'+32%',  category:'Frontend',  color:'#3B82F6' },
-  { name:'Next.js',      demand:88, growth:'+28%',  category:'Frontend',  color:'#6366F1' },
-  { name:'Tailwind CSS', demand:87, growth:'+38%',  category:'Frontend',  color:'#06B6D4' },
-  { name:'Docker',       demand:85, growth:'+21%',  category:'DevOps',    color:'#F59E0B' },
-  { name:'OpenAI API',   demand:82, growth:'+65%',  category:'AI/ML',     color:'#10B981' },
-  { name:'LangChain',    demand:78, growth:'+120%', category:'AI/ML',     color:'#10B981' },
-  { name:'Kubernetes',   demand:75, growth:'+18%',  category:'DevOps',    color:'#F59E0B' },
-  { name:'FastAPI',      demand:72, growth:'+44%',  category:'Backend',   color:'#8B5CF6' },
-  { name:'PostgreSQL',   demand:70, growth:'+15%',  category:'Database',  color:'#EC4899' },
-  { name:'Redis',        demand:65, growth:'+22%',  category:'Database',  color:'#EC4899' },
-];
+/* ── Rotating palette for trending skill cards (cycled by index, not tied to a category) ── */
+const TREND_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#3B82F6', '#8B5CF6', '#06B6D4', '#EF4444'];
 
-const RESOURCES = [
-  { skill:'TypeScript',  platform:'freeCodeCamp',  url:'https://freecodecamp.org',          free:true },
-  { skill:'Docker',      platform:'Docker Docs',   url:'https://docs.docker.com',           free:true },
-  { skill:'Next.js',     platform:'Next.js Learn', url:'https://nextjs.org/learn',          free:true },
-  { skill:'LangChain',   platform:'LangChain Docs',url:'https://python.langchain.com/docs', free:true },
-  { skill:'OpenAI API',  platform:'OpenAI Docs',   url:'https://platform.openai.com/docs',  free:true },
-];
-
-const CAT_COLOR = {
-  Frontend:'#6366F1', Backend:'#8B5CF6',
-  'AI/ML':  '#10B981', DevOps:'#F59E0B', Database:'#EC4899',
+/* ── Trusted official/free resources per skill, keyed lowercase ── */
+const SKILL_RESOURCE_MAP = {
+  'aws':          { label: 'AWS Getting Started',       url: 'https://aws.amazon.com/getting-started/' },
+  'azure':        { label: 'Microsoft Learn: Azure',    url: 'https://learn.microsoft.com/en-us/azure/' },
+  'gcp':          { label: 'Google Cloud Docs',         url: 'https://cloud.google.com/docs' },
+  'ci/cd':        { label: 'GitHub Actions Docs',       url: 'https://docs.github.com/en/actions' },
+  'docker':       { label: 'Docker Docs',                url: 'https://docs.docker.com/' },
+  'kubernetes':   { label: 'Kubernetes Docs',            url: 'https://kubernetes.io/docs/home/' },
+  'jenkins':      { label: 'Jenkins Docs',               url: 'https://www.jenkins.io/doc/' },
+  'java':         { label: 'Oracle Java Tutorials',      url: 'https://docs.oracle.com/javase/tutorial/' },
+  'python':       { label: 'Python Official Docs',       url: 'https://docs.python.org/3/' },
+  'javascript':   { label: 'MDN JavaScript Guide',       url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript' },
+  'typescript':   { label: 'TypeScript Handbook',        url: 'https://www.typescriptlang.org/docs/' },
+  'react':        { label: 'React Docs',                 url: 'https://react.dev/learn' },
+  'node.js':      { label: 'Node.js Docs',               url: 'https://nodejs.org/en/docs' },
+  'node':         { label: 'Node.js Docs',               url: 'https://nodejs.org/en/docs' },
+  'express':      { label: 'Express.js Docs',            url: 'https://expressjs.com/' },
+  'mongodb':      { label: 'MongoDB Docs',               url: 'https://www.mongodb.com/docs/' },
+  'mysql':        { label: 'MySQL Docs',                 url: 'https://dev.mysql.com/doc/' },
+  'postgresql':   { label: 'PostgreSQL Docs',            url: 'https://www.postgresql.org/docs/' },
+  'sql server':   { label: 'SQL Server Docs',            url: 'https://learn.microsoft.com/en-us/sql/sql-server/' },
+  'git':          { label: 'Git Docs',                   url: 'https://git-scm.com/doc' },
+  'graphql':      { label: 'GraphQL Docs',               url: 'https://graphql.org/learn/' },
+  'django':       { label: 'Django Docs',                url: 'https://docs.djangoproject.com/' },
+  'flask':        { label: 'Flask Docs',                 url: 'https://flask.palletsprojects.com/' },
+  'fastapi':      { label: 'FastAPI Docs',               url: 'https://fastapi.tiangolo.com/' },
+  'figma':        { label: 'Figma Learn',                url: 'https://help.figma.com/' },
+  'linux':        { label: 'Linux Journey',              url: 'https://linuxjourney.com/' },
+  'php':          { label: 'PHP Manual',                 url: 'https://www.php.net/manual/en/' },
+  '.net':         { label: '.NET Docs',                  url: 'https://learn.microsoft.com/en-us/dotnet/' },
+  'machine learning': { label: 'Google ML Crash Course', url: 'https://developers.google.com/machine-learning/crash-course' },
 };
+
+/* ── Rough self-study time estimate per skill, keyed lowercase ── */
+const LEARNING_TIME_MAP = {
+  'git': '~2-3 Days', 'figma': '~2-3 Days', 'jira': '~2-3 Days', 'ci/cd': '~3-5 Days',
+  'docker': '~5-7 Days', 'graphql': '~5-7 Days', 'rest apis': '~3-5 Days',
+  'sql server': '~1 Week', 'mongodb': '~1 Week', 'mysql': '~1 Week', 'postgresql': '~1 Week',
+  'node.js': '~1-2 Weeks', 'node': '~1-2 Weeks', 'express': '~1 Week',
+  'react': '~1-2 Weeks', 'typescript': '~1-2 Weeks', 'django': '~1-2 Weeks', 'flask': '~1 Week',
+  'fastapi': '~1 Week', 'kubernetes': '~2-3 Weeks', 'jenkins': '~1-2 Weeks',
+  'aws': '~2-3 Weeks', 'azure': '~2-3 Weeks', 'gcp': '~2-3 Weeks',
+  'java': '~3-4 Weeks', 'python': '~2-3 Weeks', 'machine learning': '~4+ Weeks',
+};
+
+// roadmap.sh publishes a guide per slug like /aws, /react, /docker — this is the
+// generic fallback whenever a skill has no curated entry above.
+const roadmapShUrl = (skill) =>
+  `https://roadmap.sh/${encodeURIComponent(skill.toLowerCase().trim().replace(/[.\s/]+/g, '-'))}`;
+
+const freeCodeCampUrl = (skill) =>
+  `https://www.freecodecamp.org/news/search/?query=${encodeURIComponent(skill)}`;
+
+// Primary = curated official doc if we have one, else roadmap.sh.
+// Secondary = roadmap.sh when the primary was curated, else freeCodeCamp — keeps
+// the two buttons distinct instead of ever showing the same link twice.
+function getSkillResources(skill) {
+  const key      = skill.toLowerCase().trim();
+  const official = SKILL_RESOURCE_MAP[key];
+  const roadmap  = { label: 'roadmap.sh Guide', url: roadmapShUrl(skill) };
+
+  return {
+    primary:   official || roadmap,
+    secondary: official ? roadmap : { label: 'freeCodeCamp', url: freeCodeCampUrl(skill) },
+  };
+}
+
+const getLearningTime = (skill) => LEARNING_TIME_MAP[skill.toLowerCase().trim()] || '~1-2 Weeks';
 
 /* ── Shared section heading style ── */
 function SectionIcon({ icon: Icon, color = T.color.primary }) {
@@ -61,18 +109,263 @@ function SectionIcon({ icon: Icon, color = T.color.primary }) {
   );
 }
 
-export default function Skills() {
-  const navigate  = useNavigate();
-  const [results,   setResults]   = useState([]);
-  const [loading,   setLoading]   = useState(true);
-  const [activeTab, setActiveTab] = useState('gaps');
+/* ── Estimated impact of closing one skill gap, derived from real match data ──
+   Mirrors the backend's 70% skill-overlap / 30% tfidf weighting (matcher.py):
+   removing a skill from a job's missing list adds (100 / job_skill_count) * 0.7
+   points to that job's score. We average the delta across affected jobs and
+   count how many would newly cross the "strong match" (70%) threshold. ── */
+function computeSkillImpact(skill, results) {
+  let totalDelta = 0, affectedJobs = 0, newlyEligible = 0;
+
+  results.forEach(r => {
+    const missing = parseMissingSkills(r.missing_skills);
+    if (!missing.includes(skill)) return;
+    const matched = parseMissingSkills(r.matched_skills);
+    const jobSkillCount = matched.length + missing.length;
+    if (!jobSkillCount) return;
+
+    const delta = (100 / jobSkillCount) * 0.7;
+    totalDelta += delta;
+    affectedJobs += 1;
+    if (r.match_score < 70 && r.match_score + delta >= 70) newlyEligible += 1;
+  });
+
+  return {
+    avgDelta: affectedJobs ? Math.round(totalDelta / affectedJobs) : 0,
+    newlyEligible,
+    affectedJobs,
+  };
+}
+
+/* ── Slide-over drawer: why a skill matters + AI cheat-sheet + resources ── */
+function SkillDrawer({ skill, results, onClose }) {
+  const [cheatSheet,  setCheatSheet]  = useState('');
+  const [loadingSheet,setLoadingSheet]= useState(false);
+  const [sheetError,  setSheetError]  = useState('');
+
+  const relatedJobs = results
+    .filter(r => parseMissingSkills(r.missing_skills).includes(skill))
+    .slice(0, 6);
 
   useEffect(() => {
-    matchAPI.getResults()
-      .then(r => setResults(r.data?.results || []))
-      .catch(()  => {})
+    if (!skill) return;
+    setCheatSheet(''); setSheetError(''); setLoadingSheet(true);
+
+    athenaAPI.chat({
+      message: `Give me a quick cheat-sheet for the skill "${skill}" for a job seeker preparing interviews. ` +
+                `Respond in plain text only (no markdown symbols) as exactly 3 short bullet points covering ` +
+                `the key concepts to know, followed by 2 common technical interview questions for "${skill}". ` +
+                `Keep the whole thing under 120 words.`,
+    })
+      .then(({ data }) => setCheatSheet(data?.content || ''))
+      .catch(()  => setSheetError('Could not generate the cheat-sheet right now.'))
+      .finally(() => setLoadingSheet(false));
+  }, [skill]);
+
+  if (!skill) return null;
+
+  const ytUrl   = `https://www.youtube.com/results?search_query=${encodeURIComponent(skill + ' tutorial')}`;
+  const docsUrl = `https://www.google.com/search?q=${encodeURIComponent(skill + ' official documentation')}`;
+
+  return (
+    <div
+      onClick={onClose}
+      className="anim-fadeIn"
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)',
+        backdropFilter: 'blur(3px)', zIndex: 1000, display: 'flex',
+        justifyContent: 'flex-end',
+      }}
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        className="anim-fadeInUp"
+        style={{
+          width: 'min(420px, 100%)', height: '100%', overflowY: 'auto',
+          background: 'var(--bg-card)', borderLeft: '1px solid var(--border)',
+          boxShadow: '-20px 0 60px rgba(0,0,0,0.4)',
+        }}
+      >
+        {/* Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '18px 20px', borderBottom: '1px solid var(--border)',
+          position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 1,
+        }}>
+          <div style={{ display:'flex', alignItems:'center', gap:9 }}>
+            <SectionIcon icon={Target} color={T.color.danger} />
+            <p style={{ fontSize:16, fontWeight:700, color:T.color.cardHeading }}>{skill}</p>
+          </div>
+          <button
+            onClick={onClose}
+            style={{ background:'none', border:'none', cursor:'pointer', color:T.color.textSecondary, display:'flex', padding:4 }}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div style={{ padding:20, display:'flex', flexDirection:'column', gap:22 }}>
+
+          {/* Why it matters */}
+          <div>
+            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:12 }}>
+              <Briefcase size={14} color={T.color.primary} />
+              <p style={{ fontSize:13, fontWeight:600, color:T.color.cardHeading }}>
+                Why it matters
+              </p>
+              <Badge color="gray" size="sm">{relatedJobs.length} jobs</Badge>
+            </div>
+
+            {relatedJobs.length === 0 ? (
+              <p style={{ fontSize:12, color:T.color.textSecondary }}>
+                No matched jobs currently reference this skill.
+              </p>
+            ) : (
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                {relatedJobs.map(job => (
+                  <a
+                    key={job.job_id}
+                    href={job.job_url || undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display:'block', textDecoration:'none',
+                      background:'var(--bg-elevated)', border:'1px solid var(--border)',
+                      borderRadius:T.radius.inner, padding:'10px 12px',
+                    }}
+                  >
+                    <p style={{ fontSize:12.5, fontWeight:600, color:T.color.textPrimary, marginBottom:2 }}>
+                      {job.title}
+                    </p>
+                    <p style={{ fontSize:11, color:T.color.textSecondary }}>
+                      {job.company} {job.location ? `· ${job.location}` : ''}
+                    </p>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* AI cheat-sheet */}
+          <div>
+            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:12 }}>
+              <Sparkles size={14} color={T.color.primary} />
+              <p style={{ fontSize:13, fontWeight:600, color:T.color.cardHeading }}>
+                Quick AI Cheat-Sheet
+              </p>
+            </div>
+
+            <div style={{
+              background:'rgba(99,102,241,0.06)', border:'1px solid rgba(99,102,241,0.18)',
+              borderRadius:T.radius.inner, padding:'14px 16px', minHeight:64,
+            }}>
+              {loadingSheet ? (
+                <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                  <Spinner size={14} />
+                  <span style={{ fontSize:12, color:T.color.textSecondary }}>Generating cheat-sheet…</span>
+                </div>
+              ) : sheetError ? (
+                <p style={{ fontSize:12, color:T.color.danger }}>{sheetError}</p>
+              ) : (
+                <p style={{ fontSize:12.5, color:T.color.textSecondary, lineHeight:1.8, whiteSpace:'pre-wrap' }}>
+                  {cheatSheet}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Curated resources */}
+          <div>
+            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:12 }}>
+              <BookOpen size={14} color={T.color.primary} />
+              <p style={{ fontSize:13, fontWeight:600, color:T.color.cardHeading }}>
+                Curated Resources
+              </p>
+            </div>
+            <div style={{ display:'flex', gap:10 }}>
+              <a href={ytUrl} target="_blank" rel="noreferrer" style={{ flex:1 }}>
+                <Button variant="secondary" size="sm" fullWidth icon={<PlayCircle size={T.icon.button} />}>
+                  YouTube
+                </Button>
+              </a>
+              <a href={docsUrl} target="_blank" rel="noreferrer" style={{ flex:1 }}>
+                <Button variant="secondary" size="sm" fullWidth icon={<FileSearch size={T.icon.button} />}>
+                  Official Docs
+                </Button>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Skills() {
+  const navigate  = useNavigate();
+  const toast     = useAppToast();
+  const [results,      setResults]      = useState([]);
+  const [loading,       setLoading]      = useState(true);
+  const [activeTab,     setActiveTab]    = useState('gaps');
+  const [activeResume,  setActiveResume] = useState(null);
+  const [addingSkill,   setAddingSkill]  = useState(null);   // skill currently being injected
+  const [drawerSkill,   setDrawerSkill]  = useState(null);   // skill shown in the slide-over
+
+  // ── Live trending skills (aggregated from real ingested jobs) ──
+  const [trending,        setTrending]        = useState([]);
+  const [trendingTotal,   setTrendingTotal]   = useState(0);
+  const [resumeSkillKeys, setResumeSkillKeys] = useState([]);
+  const [trendingLoading, setTrendingLoading] = useState(false);
+  const [trendingLoaded,  setTrendingLoaded]  = useState(false);
+  const [trendingModal,   setTrendingModal]   = useState(null); // skill object whose jobs list is open
+
+  const loadResults = () => matchAPI.getResults().then(r => setResults(r.data?.results || []));
+
+  useEffect(() => {
+    Promise.all([
+      loadResults(),
+      resumeAPI.getAll().then(r => {
+        const active = (r.data || []).find(x => x.is_active);
+        if (active) setActiveResume(active);
+      }).catch(() => {}),
+    ])
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  /* ── Quick-inject a missing skill into the active resume, then re-score in the background ── */
+  const addSkillToResume = async (skill) => {
+    if (!activeResume) {
+      toast?.error('No active resume selected. Upload or select one first.');
+      return;
+    }
+    setAddingSkill(skill);
+    try {
+      await resumeAPI.addSkill(activeResume.resume_id, skill);
+      toast?.success(`✅ "${skill}" added to your resume — re-scoring jobs…`);
+      await matchAPI.matchAll();
+      await loadResults();
+      toast?.success(`🎯 Re-scoring complete for "${skill}"`);
+    } catch (e) {
+      toast?.error(e.response?.data?.message || `Failed to add "${skill}" to resume.`);
+    } finally {
+      setAddingSkill(null);
+    }
+  };
+
+  /* ── Lazy-load live trending skills the first time the tab is opened ── */
+  useEffect(() => {
+    if (activeTab !== 'trending' || trendingLoaded) return;
+    setTrendingLoading(true);
+    jobsAPI.getSkillTrends()
+      .then(({ data }) => {
+        setTrending(data?.skills || []);
+        setTrendingTotal(data?.total_jobs || 0);
+        setResumeSkillKeys(data?.resume_skills || []);
+      })
+      .catch(() => {})
+      .finally(() => { setTrendingLoading(false); setTrendingLoaded(true); });
+  }, [activeTab, trendingLoaded]);
 
   /* ── Aggregate missing skills ── */
   const missingMap = {};
@@ -84,6 +377,31 @@ export default function Skills() {
   const topMissing = Object.entries(missingMap)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 10);
+
+  /* ── Dynamic learning roadmap, built straight from topMissing (already ordered
+     by market frequency — the skills causing the biggest match-score drop lead). ── */
+  const roadmapItems = topMissing.map(([skill, count], idx) => ({
+    skill,
+    count,
+    stepNumber:   idx + 1,
+    impact:       computeSkillImpact(skill, results),
+    learningTime: getLearningTime(skill),
+    resources:    getSkillResources(skill),
+  }));
+
+  const PHASE1_SIZE   = Math.min(4, roadmapItems.length);
+  const roadmapPhases = [
+    {
+      key: 'phase1', title: 'Phase 1: High Priority', icon: Zap,
+      color: T.color.danger, badgeColor: 'danger',
+      items: roadmapItems.slice(0, PHASE1_SIZE),
+    },
+    {
+      key: 'phase2', title: 'Phase 2: Secondary Skills', icon: Layers,
+      color: T.color.primary, badgeColor: 'primary',
+      items: roadmapItems.slice(PHASE1_SIZE),
+    },
+  ].filter(phase => phase.items.length > 0);
 
   /* ── Score distribution ── */
   const high   = results.filter(r => r.match_score >= 70).length;
@@ -290,11 +608,27 @@ export default function Skills() {
                   }
                 />
               ) : (
-                <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
+                <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
                   {topMissing.map(([skill, count], i) => {
-                    const pct = Math.round((count / results.length) * 100);
+                    const pct    = Math.round((count / results.length) * 100);
+                    const impact = computeSkillImpact(skill, results);
+                    const isAdding = addingSkill === skill;
+
                     return (
-                      <div key={skill} className={`anim-fadeInUp delay-${Math.min(i+1,5)}`}>
+                      <div
+                        key={skill}
+                        className={`anim-fadeInUp delay-${Math.min(i+1,5)}`}
+                        onClick={() => setDrawerSkill(skill)}
+                        style={{
+                          borderRadius: T.radius.inner,
+                          padding:      '10px 12px',
+                          margin:       '-10px -12px',
+                          cursor:       'pointer',
+                          transition:   'background 0.15s ease',
+                        }}
+                        onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; }}
+                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                      >
 
                         {/* Skill name row */}
                         <div style={{
@@ -302,6 +636,7 @@ export default function Skills() {
                           justifyContent: 'space-between',
                           alignItems:     'center',
                           marginBottom:   7,
+                          gap:            10,
                         }}>
                           {/* Skill name — font size increased */}
                           <span style={{
@@ -313,15 +648,29 @@ export default function Skills() {
                             {skill}
                           </span>
 
-                          {/* Percentage — larger, red */}
-                          <span style={{
-                            fontSize:   14,                         // ← increased from 12
-                            fontWeight: 700,
-                            color:      T.color.danger,             // #EF4444 ← your request
-                            letterSpacing:T.font.spacingTight,
-                          }}>
-                            {pct}%
-                          </span>
+                          <div style={{ display:'flex', alignItems:'center', gap:8, flexShrink:0 }}>
+                            {/* Percentage — larger, red */}
+                            <span style={{
+                              fontSize:   14,                         // ← increased from 12
+                              fontWeight: 700,
+                              color:      T.color.danger,             // #EF4444 ← your request
+                              letterSpacing:T.font.spacingTight,
+                            }}>
+                              {pct}%
+                            </span>
+
+                            {/* Quick add-to-resume action */}
+                            <Button
+                              variant="glass"
+                              size="xs"
+                              icon={<Plus size={12} />}
+                              loading={isAdding}
+                              disabled={isAdding}
+                              onClick={e => { e.stopPropagation(); addSkillToResume(skill); }}
+                            >
+                              Add to Resume
+                            </Button>
+                          </div>
                         </div>
 
                         {/* Progress bar */}
@@ -332,20 +681,39 @@ export default function Skills() {
                           height={7}                                // ← slightly taller bar
                         />
 
-                        {/* Missing in X of Y jobs */}
-                        <p style={{
-                          fontSize:     12,                         // ← increased from 11
-                          color:        T.color.textSecondary,
-                          marginTop:    5,
-                          letterSpacing:T.font.spacingNormal,
-                          lineHeight:   1.5,
+                        {/* Missing in X of Y jobs + projected uplift badges */}
+                        <div style={{
+                          display:       'flex',
+                          flexWrap:      'wrap',
+                          alignItems:    'center',
+                          gap:           8,
+                          marginTop:     7,
                         }}>
-                          Missing in{' '}
-                          <span style={{ color:T.color.danger, fontWeight:600 }}>
-                            {count}
-                          </span>
-                          {' '}of {results.length} matched jobs
-                        </p>
+                          <p style={{
+                            fontSize:     12,
+                            color:        T.color.textSecondary,
+                            letterSpacing:T.font.spacingNormal,
+                            lineHeight:   1.5,
+                            margin:       0,
+                          }}>
+                            Missing in{' '}
+                            <span style={{ color:T.color.danger, fontWeight:600 }}>
+                              {count}
+                            </span>
+                            {' '}of {results.length} matched jobs
+                          </p>
+
+                          {impact.avgDelta > 0 && (
+                            <Badge color="success" size="sm">
+                              +{impact.avgDelta}% Match Score
+                            </Badge>
+                          )}
+                          {impact.newlyEligible > 0 && (
+                            <Badge color="purple" size="sm">
+                              +{impact.newlyEligible} Eligible Job{impact.newlyEligible > 1 ? 's' : ''}
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -480,147 +848,226 @@ export default function Skills() {
                 color:        T.color.cardHeading,
                 letterSpacing:T.font.spacingNormal,
               }}>
-                Trending Skills in 2025
+                {`Trending Market Skills (${new Date().getFullYear()})`}
               </p>
-              <Badge color="primary">Market data</Badge>
+              {trendingTotal > 0 && (
+                <Badge color="primary">{trendingTotal} live jobs analyzed</Badge>
+              )}
             </div>
 
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:12 }}>
-              {TRENDING.map(({ name, demand, growth, category, color }, i) => (
-                <div
-                  key={name}
-                  className={`anim-fadeInUp delay-${Math.min(i+1,5)}`}
-                  style={{
-                    background:   'var(--bg-elevated)',
-                    border:       '1px solid var(--border)',
-                    borderRadius: T.radius.inner,
-                    padding:      '14px 16px',
-                    transition:   'all 0.18s',
-                  }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.borderColor = `${color}50`;
-                    e.currentTarget.style.transform   = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.borderColor = 'var(--border)';
-                    e.currentTarget.style.transform   = 'translateY(0)';
-                  }}
-                >
-                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
-                    <div style={{ display:'flex', alignItems:'center', gap:7 }}>
-                      <p style={{
-                        fontSize:     T.font.skillLabelSize,
-                        fontWeight:   T.font.skillLabelWeight,
-                        color:        T.color.textPrimary,
-                        letterSpacing:T.font.spacingNormal,
-                      }}>
-                        {name}
-                      </p>
-                      <Badge color="gray" size="sm">{category}</Badge>
-                    </div>
-                    <span style={{
-                      fontSize:   11,
-                      fontWeight: 700,
-                      color:      T.color.success,
-                      letterSpacing:T.font.spacingNormal,
-                    }}>
-                      {growth}
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={demand}
-                    color={CAT_COLOR[category] || T.color.primary}
-                    showValue={false}
-                    height={5}
-                  />
-                  <p style={{
-                    fontSize:     11,
-                    color:        T.color.textLabel,
-                    marginTop:    5,
-                    letterSpacing:T.font.spacingNormal,
-                  }}>
-                    {demand}% market demand
-                  </p>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
-
-        {/* ══════════════ TAB: RESOURCES ══════════════ */}
-        {activeTab === 'resources' && (
-          <div className="anim-fadeIn" style={{ display:'flex', flexDirection:'column', gap:14 }}>
-            <Card>
-              <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20 }}>
-                <SectionIcon icon={BookOpen} color={T.color.primary} />
-                <p style={{
-                  fontWeight:   T.font.cardTitleWeight,
-                  fontSize:     T.font.cardTitleSize,
-                  color:        T.color.cardHeading,
-                  letterSpacing:T.font.spacingNormal,
-                }}>
-                  Recommended Learning Path
-                </p>
-                <Badge color="success">Free resources</Badge>
+            {trendingLoading ? (
+              <div style={{ display:'flex', justifyContent:'center', padding:32 }}>
+                <Spinner />
               </div>
+            ) : trending.length === 0 ? (
+              <EmptyState
+                icon="📡"
+                title="No live job data yet"
+                desc="Fetch jobs (RapidAPI or WhatsApp) so trending skills can be calculated from real postings."
+                action={
+                  <Button variant="primary" size="sm" onClick={() => navigate('/jobs')}>
+                    Go to Jobs
+                  </Button>
+                }
+              />
+            ) : (
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:12 }}>
+                {trending.map((skill, i) => {
+                  const color   = TREND_COLORS[i % TREND_COLORS.length];
+                  const inResume = resumeSkillKeys.includes(skill.key);
 
-              <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                {RESOURCES.map(({ skill, platform, url, free }, i) => (
-                  <div
-                    key={skill}
-                    className={`anim-fadeInUp delay-${i+1}`}
-                    style={{
-                      display:      'flex',
-                      alignItems:   'center',
-                      gap:          14,
-                      background:   'var(--bg-elevated)',
-                      border:       '1px solid var(--border)',
-                      borderRadius: T.radius.inner,
-                      padding:      '14px 16px',
-                    }}
-                  >
-                    <div style={{
-                      width:          36,
-                      height:         36,
-                      borderRadius:   9,
-                      background:     'rgba(99,102,241,0.1)',
-                      display:        'flex',
-                      alignItems:     'center',
-                      justifyContent: 'center',
-                      fontSize:       16,
-                      flexShrink:     0,
-                    }}>
-                      📚
-                    </div>
-                    <div style={{ flex:1 }}>
-                      <div style={{ display:'flex', alignItems:'center', gap:7, marginBottom:2 }}>
+                  return (
+                    <div
+                      key={skill.key}
+                      className={`anim-fadeInUp delay-${Math.min(i+1,5)}`}
+                      onClick={() => setTrendingModal(skill)}
+                      style={{
+                        background:   'var(--bg-elevated)',
+                        border:       '1px solid var(--border)',
+                        borderRadius: T.radius.inner,
+                        padding:      '14px 16px',
+                        cursor:       'pointer',
+                        transition:   'all 0.18s',
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.borderColor = `${color}50`;
+                        e.currentTarget.style.transform   = 'translateY(-2px)';
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.borderColor = 'var(--border)';
+                        e.currentTarget.style.transform   = 'translateY(0)';
+                      }}
+                    >
+                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:8, gap:8 }}>
                         <p style={{
                           fontSize:     T.font.skillLabelSize,
                           fontWeight:   T.font.skillLabelWeight,
                           color:        T.color.textPrimary,
                           letterSpacing:T.font.spacingNormal,
                         }}>
-                          {skill}
+                          {skill.label}
                         </p>
-                        {free && <Badge color="success" size="sm">Free</Badge>}
+                        {inResume ? (
+                          <Badge color="success" size="sm">✓ In Your Resume</Badge>
+                        ) : (
+                          <Badge color="warning" size="sm">⚡ Missing Skill Gap</Badge>
+                        )}
                       </div>
+                      <ProgressBar
+                        value={skill.percentage}
+                        color={color}
+                        showValue={false}
+                        height={5}
+                      />
                       <p style={{
                         fontSize:     11,
-                        color:        T.color.textSecondary,
+                        color:        T.color.textLabel,
+                        marginTop:    5,
                         letterSpacing:T.font.spacingNormal,
                       }}>
-                        {platform}
+                        Appears in {skill.count} of {trendingTotal} live matching jobs ({skill.percentage}%)
                       </p>
                     </div>
-                    <a href={url} target="_blank" rel="noreferrer">
-                      <Button variant="secondary" size="sm" icon={<ArrowRight size={T.icon.button} />}>
-                        Learn
-                      </Button>
-                    </a>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            </Card>
+            )}
+          </Card>
+        )}
+
+        {/* ══════════════ TAB: RESOURCES (dynamic roadmap) ══════════════ */}
+        {activeTab === 'resources' && (
+          <div className="anim-fadeIn" style={{ display:'flex', flexDirection:'column', gap:20 }}>
+
+            {loading ? (
+              <Card><div style={{ display:'flex', justifyContent:'center', padding:32 }}><Spinner /></div></Card>
+            ) : roadmapItems.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon="🎯"
+                  title="No roadmap yet"
+                  desc="Run job matching first so we can build a personalized learning path from your actual skill gaps."
+                  action={
+                    <Button variant="primary" size="sm" onClick={() => navigate('/jobs')}>
+                      Match Jobs
+                    </Button>
+                  }
+                />
+              </Card>
+            ) : (
+              roadmapPhases.map(phase => (
+                <Card key={phase.key}>
+                  <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:22 }}>
+                    <SectionIcon icon={phase.icon} color={phase.color} />
+                    <p style={{
+                      fontWeight:   T.font.cardTitleWeight,
+                      fontSize:     T.font.cardTitleSize,
+                      color:        T.color.cardHeading,
+                      letterSpacing:T.font.spacingNormal,
+                    }}>
+                      {phase.title}
+                    </p>
+                    <Badge color={phase.badgeColor} size="sm">
+                      {phase.items.length} skill{phase.items.length !== 1 ? 's' : ''}
+                    </Badge>
+                  </div>
+
+                  <div style={{ display:'flex', flexDirection:'column' }}>
+                    {phase.items.map((item, idx) => {
+                      const isLast    = idx === phase.items.length - 1;
+                      const isAdding  = addingSkill === item.skill;
+
+                      return (
+                        <div
+                          key={item.skill}
+                          className={`anim-fadeInUp delay-${Math.min(idx + 1, 5)}`}
+                          style={{ display:'flex', gap:16, paddingBottom: isLast ? 0 : 22 }}
+                        >
+                          {/* Step marker + connecting line */}
+                          <div style={{ display:'flex', flexDirection:'column', alignItems:'center', flexShrink:0 }}>
+                            <div style={{
+                              width:36, height:36, borderRadius:'50%', flexShrink:0,
+                              background:  `${phase.color}18`,
+                              border:      `2px solid ${phase.color}`,
+                              display:     'flex', alignItems:'center', justifyContent:'center',
+                              fontSize:14, fontWeight:700, color:phase.color,
+                            }}>
+                              {item.stepNumber}
+                            </div>
+                            {!isLast && (
+                              <div style={{ width:2, flex:1, background:'var(--border)', marginTop:4 }} />
+                            )}
+                          </div>
+
+                          {/* Card body */}
+                          <div style={{
+                            flex:1, background:'var(--bg-elevated)', border:'1px solid var(--border)',
+                            borderRadius:T.radius.inner, padding:'14px 16px',
+                            transition:'border-color 0.18s ease',
+                          }}>
+                            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:10, marginBottom:10 }}>
+                              <div>
+                                <p style={{
+                                  fontSize:13.5, fontWeight:700, color:T.color.textPrimary,
+                                  textTransform:'capitalize', marginBottom:3,
+                                }}>
+                                  {item.skill}
+                                </p>
+                                <p style={{ fontSize:11.5, color:T.color.textSecondary }}>
+                                  Missing in{' '}
+                                  <span style={{ color:T.color.danger, fontWeight:600 }}>{item.count}</span>
+                                  {' '}of {results.length} matched jobs
+                                </p>
+                              </div>
+
+                              <Button
+                                variant="glass"
+                                size="xs"
+                                icon={<CheckCircle size={12} />}
+                                loading={isAdding}
+                                disabled={isAdding}
+                                onClick={() => addSkillToResume(item.skill)}
+                              >
+                                Mark as Learned
+                              </Button>
+                            </div>
+
+                            <div style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12 }}>
+                              <Badge color="gray" size="sm">
+                                <Clock size={10} /> {item.learningTime}
+                              </Badge>
+                              {item.impact.avgDelta > 0 && (
+                                <Badge color="success" size="sm">
+                                  +{item.impact.avgDelta}% Compatibility
+                                </Badge>
+                              )}
+                              {item.impact.newlyEligible > 0 && (
+                                <Badge color="purple" size="sm">
+                                  +{item.impact.newlyEligible} Eligible Job{item.impact.newlyEligible > 1 ? 's' : ''}
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                              <a href={item.resources.primary.url} target="_blank" rel="noreferrer">
+                                <Button variant="secondary" size="xs" icon={<FileSearch size={11} />}>
+                                  {item.resources.primary.label}
+                                </Button>
+                              </a>
+                              <a href={item.resources.secondary.url} target="_blank" rel="noreferrer">
+                                <Button variant="secondary" size="xs" icon={<ArrowRight size={11} />}>
+                                  {item.resources.secondary.label}
+                                </Button>
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              ))
+            )}
 
             {/* Personalized tip */}
             {topMissing.length > 0 && (
@@ -656,6 +1103,68 @@ export default function Skills() {
           </div>
         )}
       </div>
+
+      {drawerSkill && (
+        <SkillDrawer
+          skill={drawerSkill}
+          results={results}
+          onClose={() => setDrawerSkill(null)}
+        />
+      )}
+
+      <Modal
+        open={!!trendingModal}
+        onClose={() => setTrendingModal(null)}
+        title={trendingModal ? `${trendingModal.label} — required by ${trendingModal.jobs.length} job${trendingModal.jobs.length !== 1 ? 's' : ''}` : ''}
+      >
+        {trendingModal && (
+          <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+            {trendingModal.jobs.length === 0 ? (
+              <p style={{ fontSize:13, color:T.color.textSecondary }}>
+                No job details available for this skill.
+              </p>
+            ) : trendingModal.jobs.map((job, i) => {
+              const Wrapper = job.url ? 'a' : 'div';
+              return (
+                <Wrapper
+                  key={`${job.source}-${job.id}-${i}`}
+                  {...(job.url ? { href: job.url, target: '_blank', rel: 'noreferrer' } : {})}
+                  style={{
+                    display:      'flex',
+                    alignItems:   'center',
+                    gap:          12,
+                    textDecoration:'none',
+                    background:   'var(--bg-elevated)',
+                    border:       '1px solid var(--border)',
+                    borderRadius: T.radius.inner,
+                    padding:      '12px 14px',
+                  }}
+                >
+                  <div style={{
+                    width:36, height:36, borderRadius:9, flexShrink:0,
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    background: job.source === 'whatsapp' ? 'rgba(16,185,129,0.12)' : 'rgba(99,102,241,0.12)',
+                  }}>
+                    {job.source === 'whatsapp'
+                      ? <MessageCircle size={16} color={T.color.success} />
+                      : <Globe size={16} color={T.color.primary} />}
+                  </div>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <p style={{ fontSize:13, fontWeight:600, color:T.color.textPrimary, marginBottom:2 }}>
+                      {job.title}
+                    </p>
+                    <p style={{ fontSize:11.5, color:T.color.textSecondary }}>
+                      {job.company} {' · '}
+                      <span style={{ textTransform:'capitalize' }}>{job.source === 'whatsapp' ? 'WhatsApp' : 'RapidAPI'}</span>
+                    </p>
+                  </div>
+                  {job.url && <ArrowRight size={14} color={T.color.textSecondary} />}
+                </Wrapper>
+              );
+            })}
+          </div>
+        )}
+      </Modal>
     </AppLayout>
   );
 }

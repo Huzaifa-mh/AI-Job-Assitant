@@ -288,4 +288,48 @@ const deleteResume = async (req, res, next) => {
   }
 };
 
-module.exports = { uploadResume, getResumeStatus, getMyResumes, activateResume, deleteResume };
+// PATCH /api/resume/:id/skills
+// Appends a skill to the resume's parsed raw_text (under an "Additional Skills" line)
+// so the next match run picks it up via the existing keyword-overlap matcher.
+const addSkillToResume = async (req, res, next) => {
+  try {
+    const userId   = req.user.user_id;
+    const resumeId = req.params.id;
+    const skill     = (req.body.skill || '').trim();
+
+    if (!skill)
+      return res.status(400).json({ message: 'skill is required' });
+
+    const pool = getPool();
+    const existing = await pool.request()
+      .input('resume_id', sql.Int, resumeId)
+      .input('user_id',   sql.Int, userId)
+      .query(`SELECT resume_id, raw_text FROM Resumes WHERE resume_id = @resume_id AND user_id = @user_id`);
+
+    if (existing.recordset.length === 0)
+      return res.status(404).json({ message: 'Resume not found' });
+
+    const rawText = existing.recordset[0].raw_text || '';
+
+    // Avoid appending a skill that's already present (case-insensitive, whole-word-ish)
+    const alreadyPresent = new RegExp(`\\b${skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(rawText);
+    if (alreadyPresent)
+      return res.json({ message: 'Skill already present on resume', resume_id: Number(resumeId), skill });
+
+    const updatedText = rawText
+      ? `${rawText}\n\nAdditional Skills: ${skill}`
+      : `Additional Skills: ${skill}`;
+
+    await pool.request()
+      .input('resume_id', sql.Int, resumeId)
+      .input('user_id',   sql.Int, userId)
+      .input('raw_text',  sql.NVarChar(sql.MAX), updatedText)
+      .query(`UPDATE Resumes SET raw_text = @raw_text WHERE resume_id = @resume_id AND user_id = @user_id`);
+
+    res.json({ message: 'Skill added to resume', resume_id: Number(resumeId), skill });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { uploadResume, getResumeStatus, getMyResumes, activateResume, deleteResume, addSkillToResume };
