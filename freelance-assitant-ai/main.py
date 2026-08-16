@@ -141,23 +141,23 @@ async def match_job(data: MatchRequest):
           """
             IF EXISTS (
                 SELECT 1 FROM Job_Matches
-                WHERE user_id = %s AND job_id = %s
+                WHERE user_id = %s AND resume_id = %s AND job_id = %s
             )
                 UPDATE Job_Matches
                 SET match_score    = %s,
                     missing_skills = %s,
                     matched_skills = %s,
                     matched_at     = GETDATE()
-                WHERE user_id = %s AND job_id = %s
+                WHERE user_id = %s AND resume_id = %s AND job_id = %s
             ELSE
-                INSERT INTO Job_Matches (user_id, job_id, match_score, missing_skills, matched_skills)
-                VALUES (%s, %s, %s, %s, %s)
+                INSERT INTO Job_Matches (user_id, resume_id, job_id, match_score, missing_skills, matched_skills)
+                VALUES (%s, %s, %s, %s, %s, %s)
             """,
             (
-                data.user_id, data.job_id,
+                data.user_id, data.resume_id, data.job_id,
                 result["match_score"], missing_json, matched_json,
-                data.user_id, data.job_id,
-                data.user_id, data.job_id,
+                data.user_id, data.resume_id, data.job_id,
+                data.user_id, data.resume_id, data.job_id,
                 result["match_score"], missing_json, matched_json
             )
 
@@ -219,20 +219,20 @@ async def match_all_jobs(data: BulkMatchRequest):
             cursor.execute(
                 """
                 IF EXISTS (
-                    SELECT 1 FROM Job_Matches WHERE user_id = %s AND job_id = %s
+                    SELECT 1 FROM Job_Matches WHERE user_id = %s AND resume_id = %s AND job_id = %s
                 )
                     UPDATE Job_Matches
                     SET match_score = %s, missing_skills = %s, matched_skills = %s, matched_at = GETDATE()
-                    WHERE user_id = %s AND job_id = %s
+                    WHERE user_id = %s AND resume_id = %s AND job_id = %s
                 ELSE
-                    INSERT INTO Job_Matches (user_id, job_id, match_score, missing_skills, matched_skills)
-                    VALUES (%s, %s, %s, %s, %s)
+                    INSERT INTO Job_Matches (user_id, resume_id, job_id, match_score, missing_skills, matched_skills)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 (
-                    data.user_id, job_id,
+                    data.user_id, data.resume_id, job_id,
                     result["match_score"], missing_json, matched_json,
-                    data.user_id, job_id,
-                    data.user_id, job_id,
+                    data.user_id, data.resume_id, job_id,
+                    data.user_id, data.resume_id, job_id,
                     result["match_score"], missing_json, matched_json,
                 )
             )
@@ -297,8 +297,8 @@ async def generate_proposal(data: ProposalRequest):
             raise HTTPException(status_code=404, detail="Job not found.")
 
         cursor.execute(
-            "SELECT match_score, missing_skills, matched_skills FROM Job_Matches WHERE user_id = %s AND job_id = %s",
-            (data.user_id, data.job_id)
+            "SELECT match_score, missing_skills, matched_skills FROM Job_Matches WHERE user_id = %s AND resume_id = %s AND job_id = %s",
+            (data.user_id, data.resume_id, data.job_id)
         )
         match_row = cursor.fetchone()
         if not match_row:

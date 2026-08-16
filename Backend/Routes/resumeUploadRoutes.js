@@ -9,12 +9,16 @@ const {
     activateResume,
     deleteResume,
     addSkillToResume,
+    getResumeFile,
+    getResumeDetail,
 } = require('../Controller/resumeUploadController');
 
 router.post('/upload', protect, upload.single('resume'), uploadResume);
 router.get('/', protect, getMyResumes);
 router.get('/my', protect, getMyResumes);
 router.get('/status/:resume_id', protect, getResumeStatus);
+router.get('/:id/file', protect, getResumeFile);
+router.get('/:id', protect, getResumeDetail);
 router.patch('/:id/activate', protect, activateResume);
 router.patch('/:id/skills', protect, addSkillToResume);
 router.delete('/:id', protect, deleteResume);

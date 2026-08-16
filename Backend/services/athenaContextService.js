@@ -1,4 +1,5 @@
 const { getPool, sql } = require('../config/db');
+const { getActiveResumeId } = require('./resumeService');
 
 // Keeps the resume text sent to the AI provider within a sane prompt-size budget.
 const RESUME_CHAR_BUDGET = 4000;
@@ -7,7 +8,8 @@ const RESUME_CHAR_BUDGET = 4000;
 // profile, latest resume, top job matches (and the skills already extracted onto
 // them by the matcher), and recent proposals/cover letters.
 const buildUserContext = async (user_id) => {
-  const pool = getPool();
+  const pool      = getPool();
+  const resume_id = await getActiveResumeId(user_id);
 
   const [profileResult, resumeResult, matchesResult, proposalsResult] = await Promise.all([
     pool.request()
@@ -23,17 +25,23 @@ const buildUserContext = async (user_id) => {
         ORDER BY uploaded_at DESC
       `),
 
-    pool.request()
-      .input('user_id', sql.Int, user_id)
-      .query(`
-        SELECT TOP 5
-          jm.match_score, jm.missing_skills, jm.matched_skills,
-          j.title, j.company
-        FROM Job_Matches jm
-        JOIN Jobs j ON jm.job_id = j.job_id
-        WHERE jm.user_id = @user_id
-        ORDER BY jm.match_score DESC
-      `),
+    // Scores only mean something relative to the resume that produced them —
+    // scope to the currently active one so stale scores from a previously
+    // active resume never leak into the assistant's context.
+    resume_id
+      ? pool.request()
+          .input('user_id',   sql.Int, user_id)
+          .input('resume_id', sql.Int, resume_id)
+          .query(`
+            SELECT TOP 5
+              jm.match_score, jm.missing_skills, jm.matched_skills,
+              j.title, j.company
+            FROM Job_Matches jm
+            JOIN Jobs j ON jm.job_id = j.job_id
+            WHERE jm.user_id = @user_id AND jm.resume_id = @resume_id
+            ORDER BY jm.match_score DESC
+          `)
+      : Promise.resolve({ recordset: [] }),
 
     pool.request()
       .input('user_id', sql.Int, user_id)

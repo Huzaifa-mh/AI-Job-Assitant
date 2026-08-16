@@ -73,19 +73,33 @@ const fetchAndStoreJobs = async (req, res, next) => {
   }
 };
 
+// Jobs accumulate forever once fetched (nothing ever deletes them outside the
+// manual "clear old jobs" action), so the default active feed only surfaces what
+// was fetched recently — otherwise every "Fetch Jobs" run just piles more rows
+// onto an ever-growing, increasingly stale list the user has to page through.
+const ACTIVE_FEED_WINDOW_DAYS = 7;
+
 // GET /api/jobs
-// Returns all cached jobs with optional search filter
+// Returns cached jobs with optional search/location filters, scoped by default to
+// the active feed window (recently fetched jobs only). Pass `scope=all` to bypass
+// the window and search/browse the full historical archive instead.
 const getAllJobs = async (req, res, next) => {
   try {
-    const { search = '', location = '', page = 1, limit = 10 } = req.query;
+    const { search = '', location = '', page = 1, limit = 10, scope = 'active' } = req.query;
     const offset = (page - 1) * limit;
     const pool   = getPool();
+    const recencyClause = scope === 'all' ? '' : 'AND fetched_at >= DATEADD(day, -@windowDays, GETDATE())';
 
-    const result = await pool.request()
-      .input('search',   sql.VarChar, `%${search}%`)
-      .input('location', sql.VarChar, `%${location}%`)
-      .input('limit',    sql.Int,     parseInt(limit))
-      .input('offset',   sql.Int,     parseInt(offset))
+    const applyFilters = (request) => {
+      request.input('search',   sql.VarChar, `%${search}%`);
+      request.input('location', sql.VarChar, `%${location}%`);
+      if (scope !== 'all') request.input('windowDays', sql.Int, ACTIVE_FEED_WINDOW_DAYS);
+      return request;
+    };
+
+    const result = await applyFilters(pool.request())
+      .input('limit',  sql.Int, parseInt(limit))
+      .input('offset', sql.Int, parseInt(offset))
       .query(`
         SELECT
           job_id, title, company, location,
@@ -98,20 +112,20 @@ const getAllJobs = async (req, res, next) => {
            company     LIKE @search   OR
            description LIKE @search)
           AND location LIKE @location
+          ${recencyClause}
         ORDER BY fetched_at DESC
         OFFSET @offset ROWS
         FETCH NEXT @limit ROWS ONLY
       `);
 
     // Total count for pagination
-    const countResult = await pool.request()
-      .input('search',   sql.VarChar, `%${search}%`)
-      .input('location', sql.VarChar, `%${location}%`)
+    const countResult = await applyFilters(pool.request())
       .query(`
         SELECT COUNT(*) AS total FROM Jobs
         WHERE
           (title LIKE @search OR company LIKE @search OR description LIKE @search)
           AND location LIKE @location
+          ${recencyClause}
       `);
 
     const total = countResult.recordset[0].total;
@@ -121,6 +135,7 @@ const getAllJobs = async (req, res, next) => {
       total,
       page:        parseInt(page),
       total_pages: Math.ceil(total / limit),
+      scope,
     });
   } catch (error) {
     next(error);

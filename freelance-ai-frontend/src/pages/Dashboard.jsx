@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { matchAPI, resumeAPI } from '../services/api';
-import { getInitials, scoreColor, timeAgo } from '../utils/helpers';
+import { getInitials, scoreColor, timeAgo, getResumeDisplayName } from '../utils/helpers';
 import AppLayout    from '../components/layout/AppLayout';
 import Card         from '../components/ui/Card';
 import StatCard     from '../components/ui/StatCard';
@@ -432,7 +432,7 @@ export default function Dashboard() {
                           overflow:     'hidden',
                           textOverflow: 'ellipsis',
                         }}>
-                          {r.file_path?.split(/[/\\]/).pop() || `Resume #${r.resume_id}`}
+                          {getResumeDisplayName(r)}
                         </p>
                       </div>
                       <Badge color={

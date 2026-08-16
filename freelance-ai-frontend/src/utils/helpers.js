@@ -113,6 +113,21 @@ export const getFileName = (path = '') => {
   return path.split(/[/\\]/).pop() || 'file';
 };
 
+// Resolves the best human-readable name for a resume record: the originally
+// uploaded file name if we have it, falling back to the on-disk name with its
+// "<userId>_<timestamp>_" prefix stripped so it doesn't look like a raw ID.
+export const getResumeDisplayName = (resume = {}) => {
+  const original = resume.original_name || resume.original_filename;
+  if (original) return original;
+
+  const diskName = getFileName(resume.file_path || resume.file_name || '');
+  if (!diskName) return `Resume #${resume.resume_id ?? ''}`.trim();
+
+  const stripped = diskName.replace(/^[0-9]+_[0-9]+_?/, '');
+  if (!stripped || stripped.startsWith('.')) return `Resume${stripped}` || `Resume #${resume.resume_id ?? ''}`.trim();
+  return stripped;
+};
+
 // Time ago
 export const timeAgo = (dateStr) => {
   const diff = Date.now() - new Date(dateStr).getTime();

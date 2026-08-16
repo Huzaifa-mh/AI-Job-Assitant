@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { userAPI, resumeAPI } from '../services/api';
 import { useAppToast } from '../components/layout/AppLayout';
-import { getInitials, formatDate } from '../utils/helpers';
+import { getInitials, formatDate, getResumeDisplayName } from '../utils/helpers';
 import AppLayout  from '../components/layout/AppLayout';
 import Card       from '../components/ui/Card';
 import Button     from '../components/ui/Button';
@@ -370,7 +370,7 @@ export default function Profile() {
                         <FileText size={12} color="var(--primary)" />
                         <div style={{ flex:1, minWidth:0 }}>
                           <p style={{ fontSize:11, color:'var(--text-primary)', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
-                            {r.file_path?.split(/[/\\]/).pop() || `Resume #${r.resume_id}`}
+                            {getResumeDisplayName(r)}
                           </p>
                           <p style={{ fontSize:10, color:'var(--text-muted)' }}>{formatDate(r.uploaded_at)}</p>
                         </div>

@@ -3,9 +3,8 @@ import { jobsAPI, matchAPI, resumeAPI, applyAPI, whatsappAPI, emailAPI } from '.
 import {
   scoreColor, parseMissingSkills,
   matchTier, buildMatchReason, getEmploymentTags,
-  getFileName,
+  getResumeDisplayName,
 } from '../utils/helpers';
-import { useAuth } from '../context/AuthContext';
 import AppLayout     from '../components/layout/AppLayout';
 import { useAppToast } from '../components/layout/AppLayout';
 import Card          from '../components/ui/Card';
@@ -41,7 +40,6 @@ const WA_STATUS_STYLES = {
 
 export default function Jobs() {
   const toast = useAppToast();
-  const { user } = useAuth();
 
   // Data
   const [jobs,       setJobs]       = useState([]);
@@ -188,11 +186,24 @@ export default function Jobs() {
     }
   }, []);
 
-  /* ── Batch-score every fetched RapidAPI job against the active resume ──
-     Only ever called from the three specific triggers below (new fetch, resume
-     switch, unscored jobs present) — never unconditionally on mount, since
-     persisted scores are already loaded from the DB via matchAPI.getResults(). ── */
+  // Guards against two overlapping batch-match passes (e.g. fetchJobs() and the
+  // resume-switch effect firing close together) — a ref rather than state so it's
+  // always current inside runBatchMatch without needing to be a dependency.
+  const batchMatchInFlightRef = useRef(false);
+
+  /* ── Batch-score every fetched RapidAPI job against the active resume.
+     ONLY ever called from exactly two triggers, by design:
+       1. Immediately after a "Fetch Jobs" run completes (fetchJobs() below).
+       2. Immediately after the active resume changes (the effect below).
+     Never triggered by mounting/remounting/tab-refocus, and never by simply
+     finding unscored jobs on load — a plain page load/refresh only ever reads
+     whatever's already persisted via matchAPI.getResults(); it doesn't spend an
+     AI/matching pass just because something in the list hasn't been scored yet.
+     Per-card "Match" buttons remain the fallback for scoring an individual
+     leftover job on demand. ── */
   const runBatchMatch = useCallback(async () => {
+    if (batchMatchInFlightRef.current) return;
+    batchMatchInFlightRef.current = true;
     setBatchMatching(true);
     try {
       await matchAPI.matchAll();
@@ -203,65 +214,70 @@ export default function Jobs() {
     } catch {
       // Leave whatever matches are already loaded; per-card "Match" buttons remain as a fallback.
     } finally {
+      batchMatchInFlightRef.current = false;
       if (isMountedRef.current) setBatchMatching(false);
     }
   }, []);
 
-  /* ── Initial load — pulls persisted jobs + persisted match_score straight from
-     the DB (matchAPI.getResults() reads the Job_Matches table as-is). No re-scoring
-     is triggered here; cards render instantly with whatever scores are on record. ── */
+  /* ── Initial load — jobs, resumes, and WhatsApp status. Scores are NOT fetched
+     here: that's handled by the resume-scoped effect below, which needs to know
+     the active resume first (so it can ask the backend for exactly that resume's
+     scores) and runs regardless of whether this is a fresh mount or not. ── */
   useEffect(() => {
     loadJobs();
     resumeAPI.getAll().then(r => setResumes(r.data || [])).catch(() => {});
-    matchAPI.getResults().then(r => {
-      const map = {};
-      (r.data?.results || []).forEach(x => { map[x.job_id] = x; });
-      setMatches(map);
-    }).catch(() => {});
     fetchWaStatus();
     loadWhatsappJobs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── STRICT auto-scoring guard (fires on mount, remount, and tab switches — never
-     unconditionally). Two independent conditions each fully suppress runBatchMatch():
-       1. Every currently loaded job already carries a valid persisted match_score
-          (typeof match_score === 'number') — nothing to compute, render instantly.
-       2. A batch pass already completed this tab session for the CURRENT active
-          resume (sessionStorage flag `scored_for_resume_<user>_<resumeId>`) — once
-          set, no further auto-triggering happens for that resume no matter how many
-          times this component remounts or the tab regains focus. A different resume
-          gets a different key, so switching resumes naturally re-evaluates from
-          scratch instead of trusting a stale flag.
-     Deliberate user actions (the "Fetch Jobs" button → fetchJobs()) still call
-     runBatchMatch() directly and are untouched by this guard. ── */
+  const activeResumeId = resumes.find(r => r.is_active)?.resume_id ?? null;
+
+  /* ── Scores tracked per active resume — this is the single source of truth for
+     what gets shown, and it's keyed on activeResumeId itself rather than an
+     in-memory "was it different last time" ref. A ref-based comparison silently
+     breaks the moment this component remounts (which is exactly what happens on
+     every route navigation): the ref resets to "unknown" on mount, so switching
+     resumes on the Resumes page and then navigating back here was never detected
+     as a change at all — the very bug this effect exists to fix.
+       - Always fetches this resume's persisted scores fresh (matchAPI.getResults()
+         is scoped server-side to resume_id), covering trigger #1 (a plain page
+         load/refresh reads what's on record, no AI call).
+       - If that resume has literally never been scored (zero rows — e.g. it was
+         *just* set active and has no history), automatically runs a batch match
+         for it once jobs are available. That's trigger #2: an explicit resume
+         switch, detected the moment its scores turn out not to exist yet, which
+         works identically whether the switch happened in this same mount or on a
+         completely separate visit to the Resumes page.
+       - If it already has scores on record, they're rendered as-is — no redundant
+         AI recompute just because the page was revisited.
+     Trigger #3 (the "Fetch Jobs" button) calls runBatchMatch() directly, in
+     fetchJobs() below. ──
+     `jobsReady` (below) is a one-way flip from false to true, unlike `loading`
+     (which also toggles on every later pagination click) — using it instead of
+     `loading` here means paginating through an already-scored resume's job list
+     doesn't re-run this fetch/auto-score check on every page change. ── */
+  const jobsReady = jobs.length > 0;
+
   useEffect(() => {
-    if (loading) return;                     // wait for the initial jobs load to settle
-    if (jobs.length === 0) return;            // nothing loaded yet to judge either way
+    if (activeResumeId == null) { setMatches({}); return; } // no active resume — nothing to show
+    if (!jobsReady) return;                                 // wait for jobs to be loaded
 
-    const activeResumeId = resumes.find(r => r.is_active)?.resume_id;
-    if (!activeResumeId) return;              // no resume to score against
+    let cancelled = false;
+    setMatches({}); // whatever was showing belongs to a different resume (or nothing yet)
 
-    const sessionKey = user?.user_id
-      ? `scored_for_resume_${user.user_id}_${activeResumeId}`
-      : null;
+    matchAPI.getResults().then(({ data }) => {
+      if (cancelled || !isMountedRef.current) return;
+      const results = data?.results || [];
+      const map = {};
+      results.forEach(x => { map[x.job_id] = x; });
+      setMatches(map);
 
-    // Guard #2 — already settled for this exact resume this session.
-    if (sessionKey && sessionStorage.getItem(sessionKey) === '1') return;
+      if (results.length === 0) runBatchMatch();
+    }).catch(() => {});
 
-    // Guard #1 — nothing unscored among the currently loaded jobs.
-    const hasUnscored = jobs.some(j => typeof matches[j.job_id]?.match_score !== 'number');
-    if (!hasUnscored) {
-      if (sessionKey) sessionStorage.setItem(sessionKey, '1');
-      return; // isScoring (batchMatching) was never set true — list rendered instantly
-    }
-
-    if (batchMatching) return; // a pass is already in flight (e.g. triggered by fetchJobs)
-
-    runBatchMatch().then(() => {
-      if (sessionKey) sessionStorage.setItem(sessionKey, '1');
-    });
-  }, [jobs, matches, resumes, loading, batchMatching, user, runBatchMatch]);
+    return () => { cancelled = true; };
+  }, [activeResumeId, jobsReady, runBatchMatch]);
 
   /* ── Poll WhatsApp status while not connected; refresh QR while pending ── */
   useEffect(() => {
@@ -620,7 +636,7 @@ export default function Jobs() {
           }}>
             <FileText size={13} color="#10B981" />
             <p style={{ fontSize:12, color:'var(--text-secondary)' }}>
-              Using Active Resume: <strong style={{ color:'var(--text-primary)' }}>{getFileName(activeResume.file_path)}</strong>
+              Using Active Resume: <strong style={{ color:'var(--text-primary)' }}>{getResumeDisplayName(activeResume)}</strong>
             </p>
           </div>
         ) : (

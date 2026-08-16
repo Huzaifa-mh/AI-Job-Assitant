@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { jsPDF } from 'jspdf';
 import { matchAPI, resumeAPI, proposalAPI } from '../services/api';
-import { scoreColor, parseMissingSkills, truncate, getFileName } from '../utils/helpers';
+import { scoreColor, parseMissingSkills, truncate, getResumeDisplayName } from '../utils/helpers';
 import AppLayout, { useAppToast } from '../components/layout/AppLayout';
 import Card        from '../components/ui/Card';
 import Button       from '../components/ui/Button';
@@ -162,7 +162,7 @@ export default function Proposals() {
                 <div style={{ display:'flex', alignItems:'center', gap:8, background:'rgba(16,185,129,0.08)', border:'1px solid rgba(16,185,129,0.2)', borderRadius:10, padding:'10px 14px', marginBottom:14 }}>
                   <FileText size={13} color="#10B981" />
                   <p style={{ fontSize:12, color:'var(--text-secondary)' }}>
-                    Using Active Resume: <strong style={{ color:'var(--text-primary)' }}>{getFileName(activeResume.file_path)}</strong>
+                    Using Active Resume: <strong style={{ color:'var(--text-primary)' }}>{getResumeDisplayName(activeResume)}</strong>
                   </p>
                 </div>
               ) : (

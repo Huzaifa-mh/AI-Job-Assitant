@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { resumeAPI, matchAPI } from '../services/api';
-import { getFileName, formatDate } from '../utils/helpers';
+import { getResumeDisplayName, formatDate } from '../utils/helpers';
 import AppLayout   from '../components/layout/AppLayout';
 import { useAppToast } from '../components/layout/AppLayout';
 import Card        from '../components/ui/Card';
@@ -12,7 +12,7 @@ import EmptyState  from '../components/ui/EmptyState';
 import Modal       from '../components/ui/Modal';
 import {
   Upload, FileText, CheckCircle, AlertCircle,
-  Sparkles, RefreshCw, Briefcase, Trash2, Clock, Star,
+  Sparkles, RefreshCw, Briefcase, Trash2, Clock, Star, Eye, Download,
 } from 'lucide-react';
 
 const HOW_IT_WORKS = [
@@ -45,6 +45,12 @@ export default function Resume() {
   const [deletingId,   setDeletingId]   = useState(null);
   const [retryingId,   setRetryingId]   = useState(null);
   const [confirmTarget, setConfirmTarget] = useState(null); // resume pending delete confirmation
+
+  const [previewTarget,  setPreviewTarget]  = useState(null); // resume being previewed
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewFileUrl, setPreviewFileUrl] = useState(null); // object URL for the raw file
+  const [previewIsPdf,   setPreviewIsPdf]   = useState(false);
+  const [previewDetail,  setPreviewDetail]  = useState(null); // { raw_text, skills }
 
   // Tracks the live setInterval id (not just for rendering) so it can always be cleared,
   // and whether the component is still mounted so a late poll tick never touches state
@@ -104,6 +110,60 @@ export default function Resume() {
   };
 
   useEffect(() => { fetchResumes(); }, []);
+
+  /* ── Preview a resume: fetch the raw file (for PDFs) and parsed text/skills as fallback ── */
+  const openPreview = async (resume) => {
+    setPreviewTarget(resume);
+    setPreviewLoading(true);
+    setPreviewFileUrl(null);
+    setPreviewDetail(null);
+    setPreviewIsPdf(false);
+
+    const displayName = getResumeDisplayName(resume);
+    const isPdfExt = displayName.toLowerCase().endsWith('.pdf');
+
+    try {
+      const [fileRes, detailRes] = await Promise.allSettled([
+        isPdfExt ? resumeAPI.getFileBlob(resume.resume_id) : Promise.reject(),
+        resumeAPI.getDetail(resume.resume_id),
+      ]);
+
+      if (isMountedRef.current) {
+        if (fileRes.status === 'fulfilled') {
+          setPreviewFileUrl(URL.createObjectURL(fileRes.value.data));
+          setPreviewIsPdf(true);
+        }
+        if (detailRes.status === 'fulfilled') setPreviewDetail(detailRes.value.data);
+      }
+    } catch {
+      /* handled by allSettled branches above */
+    } finally {
+      if (isMountedRef.current) setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewFileUrl) URL.revokeObjectURL(previewFileUrl);
+    setPreviewTarget(null);
+    setPreviewFileUrl(null);
+    setPreviewDetail(null);
+    setPreviewIsPdf(false);
+  };
+
+  const downloadPreviewFile = async () => {
+    if (!previewTarget) return;
+    try {
+      const url = previewFileUrl || URL.createObjectURL((await resumeAPI.getFileBlob(previewTarget.resume_id)).data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = getResumeDisplayName(previewTarget);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      toast?.error('Failed to download resume file.');
+    }
+  };
 
   /* ── Retry an errored resume: remove it and prompt a fresh upload ── */
   const retryResume = async (resume) => {
@@ -418,7 +478,7 @@ export default function Resume() {
                           textOverflow: 'ellipsis',
                           marginBottom: 3,
                         }}>
-                          {getFileName(r.file_path)}
+                          {getResumeDisplayName(r)}
                         </p>
                         <p style={{ fontSize:11, color:'var(--text-muted)' }}>
                           Uploaded {formatDate(r.uploaded_at)} · ID #{r.resume_id}
@@ -480,14 +540,40 @@ export default function Resume() {
                         </Button>
                       )}
 
-                      {/* Delete */}
+                      {/* Preview */}
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
-                        icon={<Trash2 size={12} color="#EF4444" />}
-                        onClick={() => setConfirmTarget(r)}
+                        icon={<Eye size={12} />}
+                        onClick={() => openPreview(r)}
                       >
+                        View
                       </Button>
+
+                      {/* Delete */}
+                      <button
+                        onClick={() => setConfirmTarget(r)}
+                        title="Delete resume"
+                        style={{
+                          width:          36,
+                          height:         36,
+                          display:        'flex',
+                          alignItems:     'center',
+                          justifyContent: 'center',
+                          padding:        10,
+                          background:     'rgba(239,68,68,0.1)',
+                          color:          '#F87171',
+                          border:         'none',
+                          borderRadius:   8,
+                          cursor:         'pointer',
+                          transition:     'background 0.15s ease',
+                          flexShrink:     0,
+                        }}
+                        onMouseEnter={e => e.currentTarget.style.background = 'rgba(239,68,68,0.2)'}
+                        onMouseLeave={e => e.currentTarget.style.background = 'rgba(239,68,68,0.1)'}
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
 
                     {/* Error banner */}
@@ -604,7 +690,7 @@ export default function Resume() {
         <p style={{ fontSize:13, color:'var(--text-secondary)', lineHeight:1.6, marginBottom:20 }}>
           Are you sure you want to delete{' '}
           <strong style={{ color:'var(--text-primary)' }}>
-            {confirmTarget ? getFileName(confirmTarget.file_path) : ''}
+            {confirmTarget ? getResumeDisplayName(confirmTarget) : ''}
           </strong>
           ? This will permanently remove the file and cannot be undone.
           {confirmTarget?.is_active && ' Since this is your active resume, the most recently uploaded remaining resume will become active.'}
@@ -623,6 +709,91 @@ export default function Resume() {
             Delete
           </Button>
         </div>
+      </Modal>
+
+      {/* Resume preview modal */}
+      <Modal
+        open={!!previewTarget}
+        onClose={closePreview}
+        title={previewTarget ? getResumeDisplayName(previewTarget) : 'Preview'}
+        maxWidth={800}
+      >
+        {previewLoading ? (
+          <div style={{ display:'flex', justifyContent:'center', padding:48 }}>
+            <Spinner size={28} />
+          </div>
+        ) : (
+          <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
+            {previewIsPdf && previewFileUrl ? (
+              <iframe
+                src={previewFileUrl}
+                title="Resume preview"
+                style={{
+                  width:        '100%',
+                  height:       '65vh',
+                  border:       '1px solid var(--border)',
+                  borderRadius: 10,
+                  background:   '#fff',
+                }}
+              />
+            ) : previewDetail?.raw_text ? (
+              <div>
+                {previewDetail.skills?.length > 0 && (
+                  <div style={{ marginBottom:16 }}>
+                    <p style={{ fontSize:12, fontWeight:600, color:'var(--text-primary)', marginBottom:8 }}>
+                      Extracted Skills
+                    </p>
+                    <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
+                      {previewDetail.skills.map(s => (
+                        <Badge key={s} color="primary">{s}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p style={{ fontSize:12, fontWeight:600, color:'var(--text-primary)', marginBottom:8 }}>
+                  Parsed Text
+                </p>
+                <pre style={{
+                  fontSize:      12,
+                  lineHeight:    1.6,
+                  color:         'var(--text-secondary)',
+                  whiteSpace:    'pre-wrap',
+                  wordBreak:     'break-word',
+                  fontFamily:    'inherit',
+                  background:    'var(--bg-elevated)',
+                  border:        '1px solid var(--border)',
+                  borderRadius:  10,
+                  padding:       14,
+                  maxHeight:     '55vh',
+                  overflowY:     'auto',
+                  margin:        0,
+                }}>
+                  {previewDetail.raw_text}
+                </pre>
+              </div>
+            ) : (
+              <EmptyState
+                icon="📄"
+                title="No preview available"
+                desc="This resume hasn't finished processing yet, or no parsed content is available."
+              />
+            )}
+
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:10 }}>
+              <Button variant="secondary" size="sm" onClick={closePreview}>
+                Close
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download size={12} />}
+                onClick={downloadPreviewFile}
+              >
+                Download
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </AppLayout>
   );

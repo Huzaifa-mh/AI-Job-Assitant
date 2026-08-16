@@ -56,12 +56,20 @@ const matchAllJobs = async (req, res, next) => {
 };
 
 // GET /api/match/results
-// Get all stored match results for the logged-in user
+// Get all stored match results for the logged-in user's ACTIVE resume — scores
+// computed against a different (e.g. previously active) resume are not shown,
+// since a match_score only means something relative to the resume that produced it.
 const getMatchResults = async (req, res, next) => {
   try {
-    const pool = getPool();
+    const pool      = getPool();
+    const resume_id = await getActiveResumeId(req.user.user_id);
+
+    if (!resume_id)
+      return res.json({ total: 0, results: [] });
+
     const result = await pool.request()
-      .input('user_id', sql.Int, req.user.user_id)
+      .input('user_id',   sql.Int, req.user.user_id)
+      .input('resume_id', sql.Int, resume_id)
       .query(`
         SELECT
           jm.match_id,
@@ -77,7 +85,7 @@ const getMatchResults = async (req, res, next) => {
           LEFT(j.description, 400) AS description_preview
         FROM Job_Matches jm
         JOIN Jobs j ON jm.job_id = j.job_id
-        WHERE jm.user_id = @user_id
+        WHERE jm.user_id = @user_id AND jm.resume_id = @resume_id
         ORDER BY jm.match_score DESC
       `);
 
@@ -91,12 +99,18 @@ const getMatchResults = async (req, res, next) => {
 };
 
 // GET /api/match/top
-// Get top 5 matched jobs
+// Get top 5 matched jobs for the logged-in user's ACTIVE resume
 const getTopMatches = async (req, res, next) => {
   try {
-    const pool = getPool();
+    const pool      = getPool();
+    const resume_id = await getActiveResumeId(req.user.user_id);
+
+    if (!resume_id)
+      return res.json([]);
+
     const result = await pool.request()
-      .input('user_id', sql.Int, req.user.user_id)
+      .input('user_id',   sql.Int, req.user.user_id)
+      .input('resume_id', sql.Int, resume_id)
       .query(`
         SELECT TOP 7
           jm.match_score,
@@ -114,7 +128,7 @@ const getTopMatches = async (req, res, next) => {
           LEFT(j.description, 200) AS description_preview
         FROM Job_Matches jm
         JOIN Jobs j ON jm.job_id = j.job_id
-        WHERE jm.user_id = @user_id
+        WHERE jm.user_id = @user_id AND jm.resume_id = @resume_id
         ORDER BY jm.match_score DESC
       `);
 

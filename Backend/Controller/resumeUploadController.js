@@ -2,6 +2,7 @@ const axios          = require('axios');
 const path            = require('path');
 const fs              = require('fs');
 const { getPool, sql } = require('../config/db');
+const { extractSkills } = require('../utils/skillKeywords');
 require('dotenv').config();
 
 const UPLOADS_DIR = path.join(__dirname, '../Uploads');
@@ -97,12 +98,13 @@ const uploadResume = async (req, res, next) => {
       .query(`UPDATE Resumes SET is_active = 0 WHERE user_id = @user_id AND is_active = 1`);
 
     const result = await pool.request()
-      .input('user_id',   sql.Int,     userId)
-      .input('file_path', sql.VarChar, filename)
+      .input('user_id',       sql.Int,     userId)
+      .input('file_path',     sql.VarChar, filename)
+      .input('original_name', sql.VarChar, req.file.originalname)
       .query(`
-        INSERT INTO Resumes (user_id, file_path, raw_text, status, is_active)
+        INSERT INTO Resumes (user_id, file_path, original_name, raw_text, status, is_active)
         OUTPUT INSERTED.resume_id
-        VALUES (@user_id, @file_path, NULL, 'pending', 1)
+        VALUES (@user_id, @file_path, @original_name, NULL, 'pending', 1)
       `);
 
     const resumeId = result.recordset[0].resume_id;
@@ -145,7 +147,7 @@ const getResumeStatus = async (req, res, next) => {
       .input('resume_id', sql.Int, req.params.resume_id)
       .input('user_id',   sql.Int, req.user.user_id)
       .query(`
-        SELECT resume_id, file_path, status, is_active, uploaded_at
+        SELECT resume_id, file_path, original_name, status, is_active, uploaded_at
         FROM Resumes
         WHERE resume_id = @resume_id AND user_id = @user_id
       `);
@@ -170,7 +172,7 @@ const getMyResumes = async (req, res, next) => {
     const result = await pool.request()
       .input('user_id', sql.Int, req.user.user_id)
       .query(`
-        SELECT resume_id, file_path, status, is_active, uploaded_at
+        SELECT resume_id, file_path, original_name, status, is_active, uploaded_at
         FROM Resumes
         WHERE user_id = @user_id
         ORDER BY uploaded_at DESC
@@ -271,7 +273,7 @@ const deleteResume = async (req, res, next) => {
     const remaining = await pool.request()
       .input('user_id', sql.Int, userId)
       .query(`
-        SELECT resume_id, file_path, status, is_active, uploaded_at
+        SELECT resume_id, file_path, original_name, status, is_active, uploaded_at
         FROM Resumes
         WHERE user_id = @user_id
         ORDER BY uploaded_at DESC
@@ -283,6 +285,66 @@ const deleteResume = async (req, res, next) => {
       new_active_resume_id: newActiveResumeId,
       resumes:              remaining.recordset.map(r => ({ ...r, is_active: Boolean(r.is_active) })),
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/resume/:id/file
+// Streams the raw resume file (PDF/DOCX) for preview or download.
+const getResumeFile = async (req, res, next) => {
+  try {
+    const userId   = req.user.user_id;
+    const resumeId = req.params.id;
+    const pool     = getPool();
+
+    const existing = await pool.request()
+      .input('resume_id', sql.Int, resumeId)
+      .input('user_id',   sql.Int, userId)
+      .query(`SELECT file_path, original_name FROM Resumes WHERE resume_id = @resume_id AND user_id = @user_id`);
+
+    if (existing.recordset.length === 0)
+      return res.status(404).json({ message: 'Resume not found' });
+
+    const { file_path, original_name } = existing.recordset[0];
+    const absolutePath = resolveUploadPath(file_path);
+
+    if (!fs.existsSync(absolutePath))
+      return res.status(404).json({ message: 'Resume file not found on disk' });
+
+    const downloadName = original_name || path.basename(file_path);
+    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${downloadName.replace(/"/g, '')}"`);
+    res.sendFile(absolutePath);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/resume/:id
+// Returns parsed details (raw text + extracted skills) for the preview modal.
+const getResumeDetail = async (req, res, next) => {
+  try {
+    const userId   = req.user.user_id;
+    const resumeId = req.params.id;
+    const pool     = getPool();
+
+    const result = await pool.request()
+      .input('resume_id', sql.Int, resumeId)
+      .input('user_id',   sql.Int, userId)
+      .query(`
+        SELECT resume_id, file_path, original_name, raw_text, status, is_active, uploaded_at
+        FROM Resumes
+        WHERE resume_id = @resume_id AND user_id = @user_id
+      `);
+
+    if (result.recordset.length === 0)
+      return res.status(404).json({ message: 'Resume not found' });
+
+    const resume = result.recordset[0];
+    resume.is_active = Boolean(resume.is_active);
+    resume.skills = extractSkills(resume.raw_text || '');
+
+    res.json(resume);
   } catch (error) {
     next(error);
   }
@@ -332,4 +394,7 @@ const addSkillToResume = async (req, res, next) => {
   }
 };
 
-module.exports = { uploadResume, getResumeStatus, getMyResumes, activateResume, deleteResume, addSkillToResume };
+module.exports = {
+  uploadResume, getResumeStatus, getMyResumes, activateResume,
+  deleteResume, addSkillToResume, getResumeFile, getResumeDetail,
+};
