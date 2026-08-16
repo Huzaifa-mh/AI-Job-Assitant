@@ -47,6 +47,7 @@ export const resumeAPI = {
   activate:  (id) => API.patch(`/resume/${id}/activate`),
   addSkill:  (id, skill) => API.patch(`/resume/${id}/skills`, { skill }),
   remove:    (id) => API.delete(`/resume/${id}`),
+  tailor:    (data) => API.post('/resume/tailor', data, { timeout: 60000 }),
 };
 
 // ── Jobs ─────────────────────────────────────────────
@@ -78,6 +79,8 @@ export const proposalAPI = {
   generate:        (data) => API.post('/proposals/generate', data, { timeout: 60000 }),
   save:            (data) => API.post('/proposals',          data),
   getMyProposals:  ()     => API.get('/proposals'),
+  updateStatus:    (id, status) => API.patch(`/proposals/${id}/status`, { status }),
+  remove:          (id)   => API.delete(`/proposals/${id}`),
 };
 
 // ── Athena (AI Career Assistant) ──────────────────────
@@ -104,4 +107,5 @@ export const emailAPI = {
   generateDraft:  (data) => API.post('/email/generate-draft',  data, { timeout: 60000 }),
   createDraft:    (data) => API.post('/email/create-draft',    data, { timeout: 60000 }),
   send:           (data) => API.post('/email/send',            data, { timeout: 60000 }),
+  sendApplication: (data) => API.post('/email/send-application', data, { timeout: 60000 }),
 };

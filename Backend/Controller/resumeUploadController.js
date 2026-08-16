@@ -3,6 +3,7 @@ const path            = require('path');
 const fs              = require('fs');
 const { getPool, sql } = require('../config/db');
 const { extractSkills } = require('../utils/skillKeywords');
+const { getActiveResumeId } = require('../services/resumeService');
 require('dotenv').config();
 
 const UPLOADS_DIR = path.join(__dirname, '../Uploads');
@@ -10,6 +11,7 @@ const UPLOADS_DIR = path.join(__dirname, '../Uploads');
 // The Python AI service must respond within this window — otherwise the Express
 // backend would hang waiting forever and the resume would stay stuck on 'pending'.
 const AI_SERVICE_TIMEOUT_MS = 60000;
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
 // Resolves a stored file_path to an absolute path guaranteed to live inside UPLOADS_DIR,
 // stripping any directory components to prevent path traversal.
@@ -394,7 +396,48 @@ const addSkillToResume = async (req, res, next) => {
   }
 };
 
+// POST /api/resume/tailor
+// Tailors the user's active resume to a specific job by weaving in missing
+// keywords via the AI service, returning structured content for the frontend
+// to preview and render into a downloadable PDF.
+const tailorResume = async (req, res, next) => {
+  try {
+    const userId = req.user.user_id;
+    const { job_id } = req.body;
+
+    if (!job_id)
+      return res.status(400).json({ message: 'job_id is required' });
+
+    const resume_id = await getActiveResumeId(userId);
+    if (!resume_id)
+      return res.status(400).json({ message: 'Please select or upload an active resume.' });
+
+    const tailorUrl = `${AI_SERVICE_URL}/tailor-resume`;
+    const { data } = await axios.post(tailorUrl, {
+      user_id:   userId,
+      resume_id,
+      job_id,
+    }, { timeout: AI_SERVICE_TIMEOUT_MS });
+
+    res.json(data);
+  } catch (error) {
+    // AI service reached but returned an error status (400/404/500/...)
+    if (error.response) {
+      console.error(`[resume/tailor] AI service ${AI_SERVICE_URL}/tailor-resume responded ${error.response.status}: ${describeAxiosError(error)}`);
+      return res.status(error.response.status).json({
+        message: error.response.data?.detail || error.response.data?.message || 'Resume tailoring service returned an error.',
+      });
+    }
+
+    // AI service unreachable entirely (not running, wrong port, network error, timeout)
+    console.error(`[resume/tailor] Could not reach AI service at ${AI_SERVICE_URL}/tailor-resume — ${describeAxiosError(error)}`);
+    return res.status(502).json({
+      message: `Resume-tailoring AI service is unreachable at ${AI_SERVICE_URL}. Make sure the FastAPI service (uvicorn) is running and try again.`,
+    });
+  }
+};
+
 module.exports = {
   uploadResume, getResumeStatus, getMyResumes, activateResume,
-  deleteResume, addSkillToResume, getResumeFile, getResumeDetail,
+  deleteResume, addSkillToResume, getResumeFile, getResumeDetail, tailorResume,
 };

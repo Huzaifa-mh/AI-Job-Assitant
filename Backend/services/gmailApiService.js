@@ -127,4 +127,46 @@ const sendEmail = (userId, { to, subject, body }) => withGmailRetry(userId, asyn
   return data;
 });
 
-module.exports = { listJobEmails, createDraft, sendEmail };
+// Builds a multipart/mixed RFC 2822 message: a text/plain body part plus one
+// base64 application/pdf part per attachment ({ filename, base64 }).
+const buildRawMessageWithAttachments = ({ to, subject, body, attachments = [] }) => {
+  const boundary = `boundary_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+  const lines = [
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    '',
+    body,
+  ];
+
+  for (const { filename, base64 } of attachments) {
+    lines.push(
+      `--${boundary}`,
+      'Content-Type: application/pdf',
+      'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment; filename="${filename}"`,
+      '',
+      base64,
+    );
+  }
+
+  lines.push(`--${boundary}--`);
+
+  return Buffer.from(lines.join('\r\n')).toString('base64url');
+};
+
+const sendEmailWithAttachments = (userId, { to, subject, body, attachments }) =>
+  withGmailRetry(userId, async (gmail) => {
+    const { data } = await gmail.users.messages.send({
+      userId:      'me',
+      requestBody: { raw: buildRawMessageWithAttachments({ to, subject, body, attachments }) },
+    });
+    return data;
+  });
+
+module.exports = { listJobEmails, createDraft, sendEmail, sendEmailWithAttachments };

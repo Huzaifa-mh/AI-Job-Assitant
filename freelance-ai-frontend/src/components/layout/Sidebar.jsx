@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getInitials } from '../../utils/helpers';
 import {
   LayoutDashboard, FileText, Briefcase, TrendingUp,
-  MessageSquare, Zap, BarChart3, User, LogOut,
+  Zap, BarChart3, User, LogOut,
   Sparkles, ChevronRight, PanelLeftClose, PanelLeftOpen, Mail,
 } from 'lucide-react';
 
@@ -71,9 +71,8 @@ const NAV_ITEMS = [
   { to:'/resume',      icon: FileText,         label:'Resume'       },
   { to:'/jobs',        icon: Briefcase,        label:'Job Matching' },
   { to:'/skills',      icon: TrendingUp,       label:'Skill Gap'    },
-  { to:'/proposals',   icon: Zap,              label:'Proposals'    },
+  { to:'/proposals',   icon: Zap,              label:'Application Studio' },
   { to:'/emails',      icon: Mail,             label:'Emails'       },
-  { to:'/negotiation', icon: MessageSquare,    label:'Negotiation'  },
   { to:'/analytics',   icon: BarChart3,        label:'Analytics'    },
   { to:'/profile',     icon: User,             label:'Profile'      },
 ];

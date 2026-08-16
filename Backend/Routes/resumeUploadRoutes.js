@@ -11,9 +11,11 @@ const {
     addSkillToResume,
     getResumeFile,
     getResumeDetail,
+    tailorResume,
 } = require('../Controller/resumeUploadController');
 
 router.post('/upload', protect, upload.single('resume'), uploadResume);
+router.post('/tailor', protect, tailorResume);
 router.get('/', protect, getMyResumes);
 router.get('/my', protect, getMyResumes);
 router.get('/status/:resume_id', protect, getResumeStatus);

@@ -6,7 +6,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-DEFAULT_AI_MODEL    = os.getenv("DEFAULT_AI_MODEL", "deepseek/deepseek-r1:free")
+DEFAULT_AI_MODEL    = os.getenv("DEFAULT_AI_MODEL", "google/gemini-2.0-flash-001")
 
 
 class AIProviderError(Exception):
@@ -17,7 +17,7 @@ class AIProviderError(Exception):
 
 
 def _fallback_models():
-    raw = os.getenv("AI_MODEL_FALLBACKS", "")
+    raw = os.getenv("AI_MODEL_FALLBACKS", "meta-llama/llama-3.3-70b-instruct,qwen/qwen-2.5-72b-instruct")
     return [m.strip() for m in raw.split(",") if m.strip()]
 
 

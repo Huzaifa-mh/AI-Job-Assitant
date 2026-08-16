@@ -14,7 +14,7 @@ import ProgressBar  from '../components/ui/ProgressBar';
 import { TOKENS as T } from '../utils/designTokens';
 import {
   FileText, Briefcase, TrendingUp, Zap,
-  MessageSquare, BarChart3, ArrowRight,
+  BarChart3, ArrowRight,
   Sparkles, Clock, CheckCircle, Upload,
 } from 'lucide-react';
 
@@ -24,7 +24,6 @@ const QUICK_ACTIONS = [
   { icon: Briefcase,     label:'Match Jobs',       sub:'Find opportunities',        to:'/jobs',        color:'#8B5CF6' },
   { icon: TrendingUp,    label:'Skill Gap',        sub:'See what to learn',         to:'/skills',      color:'#10B981' },
   { icon: Zap,           label:'Write Proposal',   sub:'AI cover letter',           to:'/proposals',   color:'#F59E0B' },
-  { icon: MessageSquare, label:'Practice Negotiation', sub:'Simulate client deal', to:'/negotiation', color:'#EC4899' },
   { icon: BarChart3,     label:'View Analytics',   sub:'Career insights',           to:'/analytics',   color:'#06B6D4' },
 ];
 

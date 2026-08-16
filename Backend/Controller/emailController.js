@@ -2,7 +2,7 @@ const jwt   = require('jsonwebtoken');
 const axios = require('axios');
 const { createOAuth2Client, GMAIL_SCOPES } = require('../config/googleOAuth');
 const { saveTokens, isConnected, disconnect } = require('../services/gmailTokenService');
-const { listJobEmails, createDraft, sendEmail } = require('../services/gmailApiService');
+const { listJobEmails, createDraft, sendEmail, sendEmailWithAttachments } = require('../services/gmailApiService');
 require('dotenv').config();
 
 const FRONTEND_URL   = process.env.FRONTEND_URL   || 'http://localhost:5173';
@@ -231,6 +231,29 @@ const generateEmailDraft = async (req, res, next) => {
   }
 };
 
+// POST /api/email/send-application
+// Sends a job application email (tailored cover letter body) with the
+// client-generated tailored resume / cover letter PDFs attached, via the
+// user's connected Gmail account.
+const sendApplicationEmail = async (req, res, next) => {
+  try {
+    const { to, subject, body, attachments } = req.body;
+
+    if (!to || !subject || !body) {
+      return res.status(400).json({ message: 'to, subject and body are required.' });
+    }
+    if (!Array.isArray(attachments) || attachments.length === 0) {
+      return res.status(400).json({ message: 'At least one attachment (filename, base64) is required.' });
+    }
+
+    const sent = await sendEmailWithAttachments(req.user.user_id, { to, subject, body, attachments });
+    res.json({ message: 'Application sent successfully.', message_id: sent.id });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    next(error);
+  }
+};
+
 module.exports = {
   startGmailAuth,
   handleGmailCallback,
@@ -240,4 +263,5 @@ module.exports = {
   createEmailDraft,
   sendEmailNow,
   generateEmailDraft,
+  sendApplicationEmail,
 };

@@ -10,6 +10,7 @@ const {
   createEmailDraft,
   sendEmailNow,
   generateEmailDraft,
+  sendApplicationEmail,
 } = require('../Controller/emailController');
 
 router.get('/auth',     protect, startGmailAuth);
@@ -21,5 +22,6 @@ router.get('/fetch-job-emails', protect, fetchJobEmails);
 router.post('/create-draft',    protect, createEmailDraft);
 router.post('/send',            protect, sendEmailNow);
 router.post('/generate-draft',  protect, generateEmailDraft);
+router.post('/send-application', protect, sendApplicationEmail);
 
 module.exports = router;

@@ -4,7 +4,7 @@ from extractor import extract_text_from_pdf
 from skill_extractor import extract_skills
 from matcher import calculate_match
 from ai_provider import generate_content, AIProviderError
-from prompt_builder import build_prompt, build_athena_system_prompt, build_email_classification_prompt, build_email_draft_prompt, build_whatsapp_job_parse_prompt
+from prompt_builder import build_prompt, build_athena_system_prompt, build_email_classification_prompt, build_email_draft_prompt, build_whatsapp_job_parse_prompt, build_resume_tailor_prompt
 from whatsapp_parser import extract_email, extract_phone
 from db import get_connection
 import os
@@ -16,6 +16,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
+
+# Logs every registered route on startup so a stale/un-reloaded uvicorn process
+# (the usual cause of a 404 on a route that clearly exists in this file) is easy
+# to tell apart from an actual registration bug — just diff this list against
+# the endpoints defined below.
+@app.on_event("startup")
+async def log_registered_routes():
+    routes = sorted(f"{','.join(r.methods)} {r.path}" for r in app.routes if hasattr(r, "methods"))
+    logger.info("Registered routes:\n" + "\n".join(routes))
+
 
 class ResumeRequest(BaseModel):
     resume_id: int
@@ -326,6 +336,81 @@ async def generate_proposal(data: ProposalRequest):
     except Exception as e:
         logger.error(f"Proposal generation error: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+class TailorResumeRequest(BaseModel):
+    user_id:   int
+    resume_id: int
+    job_id:    int
+
+@app.post("/tailor-resume")
+async def tailor_resume(data: TailorResumeRequest):
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "SELECT raw_text FROM Resumes WHERE resume_id = %s AND user_id = %s",
+            (data.resume_id, data.user_id)
+        )
+        resume_row = cursor.fetchone()
+        if not resume_row or not resume_row["raw_text"]:
+            raise HTTPException(status_code=400, detail="Resume not found or not yet processed.")
+
+        cursor.execute(
+            "SELECT title, company, description, employment_type FROM Jobs WHERE job_id = %s",
+            (data.job_id,)
+        )
+        job_row = cursor.fetchone()
+        if not job_row:
+            raise HTTPException(status_code=404, detail="Job not found.")
+
+        cursor.execute(
+            "SELECT match_score, missing_skills, matched_skills FROM Job_Matches WHERE user_id = %s AND resume_id = %s AND job_id = %s",
+            (data.user_id, data.resume_id, data.job_id)
+        )
+        match_row = cursor.fetchone()
+        if not match_row:
+            raise HTTPException(status_code=400, detail="Run job matching before tailoring a resume.")
+
+        cursor.close()
+        conn.close()
+
+        match = {
+            "match_score":    match_row["match_score"],
+            "missing_skills": json.loads(match_row["missing_skills"] or "[]"),
+            "matched_skills": json.loads(match_row["matched_skills"] or "[]"),
+        }
+
+        prompt = build_resume_tailor_prompt(resume_row["raw_text"], job_row, match)
+        raw_content = generate_content(prompt)
+
+        try:
+            cleaned = raw_content.strip()
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("```")[1]
+                if cleaned.startswith("json"):
+                    cleaned = cleaned[4:]
+            tailored_resume = json.loads(cleaned)
+        except (json.JSONDecodeError, IndexError):
+            logger.warning(f"Resume tailor response wasn't valid JSON for job {data.job_id}, falling back to raw text")
+            tailored_resume = {"summary": raw_content, "skills": [], "experience": [], "education": []}
+
+        return {
+            "tailored_resume":   tailored_resume,
+            "injected_keywords": match["missing_skills"],
+            "job_title":         job_row["title"],
+            "company":           job_row["company"],
+        }
+
+    except HTTPException:
+        raise
+    except AIProviderError as e:
+        logger.error(f"Resume tailoring error: {str(e)}")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except Exception as e:
+        logger.error(f"Resume tailoring error: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 class AthenaMessage(BaseModel):
     role:    str   # "user" | "assistant"

@@ -99,7 +99,8 @@ const getMatchResults = async (req, res, next) => {
 };
 
 // GET /api/match/top
-// Get top 5 matched jobs for the logged-in user's ACTIVE resume
+// Get all matched jobs (match_score >= 60%) for the logged-in user's ACTIVE resume,
+// sorted by match score
 const getTopMatches = async (req, res, next) => {
   try {
     const pool      = getPool();
@@ -112,7 +113,7 @@ const getTopMatches = async (req, res, next) => {
       .input('user_id',   sql.Int, req.user.user_id)
       .input('resume_id', sql.Int, resume_id)
       .query(`
-        SELECT TOP 7
+        SELECT
           jm.match_score,
           jm.missing_skills,
           jm.matched_skills,
@@ -128,7 +129,7 @@ const getTopMatches = async (req, res, next) => {
           LEFT(j.description, 200) AS description_preview
         FROM Job_Matches jm
         JOIN Jobs j ON jm.job_id = j.job_id
-        WHERE jm.user_id = @user_id AND jm.resume_id = @resume_id
+        WHERE jm.user_id = @user_id AND jm.resume_id = @resume_id AND jm.match_score >= 60
         ORDER BY jm.match_score DESC
       `);
 

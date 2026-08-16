@@ -11,7 +11,6 @@ const PAGE_META = {
   '/jobs':        { title:'Job Matching',       sub:'Find and match opportunities'     },
   '/skills':      { title:'Skill Gap Analysis', sub:'Identify what to learn next'      },
   '/proposals':   { title:'Proposal Generator', sub:'AI-powered cover letters'         },
-  '/negotiation': { title:'Negotiation Simulator', sub:'Practice client negotiations'  },
   '/analytics':   { title:'Career Analytics',   sub:'Track your progress over time'   },
   '/profile':     { title:'Profile',            sub:'Manage your account settings'    },
 };

@@ -46,6 +46,28 @@ PROMPT_BUILDERS = {
 }
 
 
+def build_resume_tailor_prompt(resume_text: str, job: dict, match: dict) -> str:
+    missing_skills = ", ".join(match.get("missing_skills") or []) or "none"
+    return f"""You are an expert resume writer preparing an ATS-optimized, tailored version of a candidate's resume for a specific job application.
+
+Rules:
+- Preserve every real fact: employers, job titles, dates, degrees, and credentials must NOT be changed or invented.
+- Do not fabricate new jobs, projects, or qualifications the candidate does not have.
+- Where the candidate's real experience genuinely supports it, naturally rephrase bullet points to use terminology from this job's missing/target keywords: {missing_skills}. Only do this where it is truthful — do not claim skills the resume gives no evidence of.
+- Keep the tone professional and ATS-friendly (clear section headers, no graphics/tables described).
+{_shared_context(resume_text, job, match)}
+
+Return ONLY a single valid JSON object (no markdown fences, no commentary) with this exact shape:
+{{
+  "summary": "2-3 sentence professional summary tailored to this job",
+  "skills": ["skill1", "skill2", ...],
+  "experience": [
+    {{"title": "...", "company": "...", "dates": "...", "bullets": ["...", "..."]}}
+  ],
+  "education": ["..."]
+}}"""
+
+
 def build_email_classification_prompt(emails: list) -> str:
     items = []
     for i, e in enumerate(emails):
