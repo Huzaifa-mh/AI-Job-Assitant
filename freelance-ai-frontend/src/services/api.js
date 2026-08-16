@@ -103,9 +103,11 @@ export const emailAPI = {
   getStatus:      ()     => API.get('/email/status'),
   getAuthUrl:     ()     => API.get('/email/auth'),
   disconnect:     ()     => API.delete('/email/disconnect'),
+  list:           ()     => API.get('/email/list'),
   fetchJobEmails: ()     => API.get('/email/fetch-job-emails', { timeout: 60000 }),
   generateDraft:  (data) => API.post('/email/generate-draft',  data, { timeout: 60000 }),
   createDraft:    (data) => API.post('/email/create-draft',    data, { timeout: 60000 }),
   send:           (data) => API.post('/email/send',            data, { timeout: 60000 }),
+  sendReply:      (data) => API.post('/email/send-reply',      data, { timeout: 60000 }),
   sendApplication: (data) => API.post('/email/send-application', data, { timeout: 60000 }),
 };

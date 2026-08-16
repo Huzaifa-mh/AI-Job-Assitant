@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { emailAPI } from '../services/api';
-import { formatDate } from '../utils/helpers';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { emailAPI, resumeAPI } from '../services/api';
+import { formatDate, getResumeDisplayName } from '../utils/helpers';
 import AppLayout, { useAppToast } from '../components/layout/AppLayout';
 import Card       from '../components/ui/Card';
 import Button     from '../components/ui/Button';
@@ -9,21 +9,41 @@ import Badge      from '../components/ui/Badge';
 import Input      from '../components/ui/Input';
 import Spinner    from '../components/ui/Spinner';
 import EmptyState from '../components/ui/EmptyState';
-import Modal      from '../components/ui/Modal';
+import Drawer     from '../components/ui/Drawer';
 import {
   Mail, RefreshCw, CheckCircle, Sparkles, Send, Save,
-  Building2, CalendarDays, AlertTriangle, Award, XCircle,
-  AlertCircle, PlusCircle, User,
+  Building2, CalendarDays, AlertTriangle, XCircle,
+  AlertCircle, PlusCircle, User, ChevronDown, ChevronUp,
+  ExternalLink, FileText, Handshake, MessageSquareText,
 } from 'lucide-react';
 
-/* ── Category -> visual style ── */
+/* ── Category -> visual style (4 buckets per the Communication Hub spec) ── */
 const CATEGORY_STYLES = {
   INTERVIEW_INVITE: { color: 'success', label: 'Interview Invite', icon: CheckCircle },
-  OFFER:             { color: 'warning', label: 'Offer',            icon: Award       },
+  ACTION_REQUIRED:   { color: 'warning', label: 'Action Required',  icon: AlertCircle },
   REJECTION:         { color: 'danger',  label: 'Rejection',        icon: XCircle     },
-  ACTION_REQUIRED:   { color: 'blue',    label: 'Action Required',  icon: AlertCircle },
-  OTHER:             { color: 'blue',    label: 'Other',            icon: Mail        },
+  OFFER:             { color: 'gray',    label: 'Other / Alert',    icon: Mail        },
+  OTHER:             { color: 'gray',    label: 'Other / Alert',    icon: Mail        },
 };
+const styleFor = (category) => CATEGORY_STYLES[category] || CATEGORY_STYLES.OTHER;
+
+/* ── Filter tabs ── */
+const TABS = [
+  { key: 'ALL',            label: 'All Emails'      },
+  { key: 'INTERVIEWS',     label: 'Interviews'      },
+  { key: 'ACTION_REQUIRED',label: 'Action Required' },
+  { key: 'OUTREACH_SENT',  label: 'Outreach Sent'   },
+];
+
+/* ── Quick AI prompt presets for the draft composer ── */
+const PRESETS = [
+  { key: 'ACCEPT_INTERVIEW', label: 'Accept Interview',     icon: CheckCircle,
+    type: 'FOLLOW_UP', notes: 'Warmly accept the interview invitation and confirm enthusiasm to move forward; ask for the next steps/scheduling details.' },
+  { key: 'ASK_UPDATE',       label: 'Ask for Update',       icon: MessageSquareText,
+    type: 'FOLLOW_UP', notes: 'Politely follow up asking for a status update on the application, expressing continued interest.' },
+  { key: 'NEGOTIATE',        label: 'Negotiate Compensation', icon: Handshake,
+    type: 'FOLLOW_UP', notes: 'Politely negotiate compensation/salary for this role while expressing continued strong interest in the position.' },
+];
 
 /* ── Pulls a bare email address out of a "Name <email@x.com>" From header ── */
 const extractEmailAddress = (sender = '') => {
@@ -40,6 +60,7 @@ const GMAIL_PARAM_MESSAGES = {
 
 export default function Emails() {
   const toast = useAppToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [statusLoading, setStatusLoading] = useState(true);
@@ -49,9 +70,16 @@ export default function Emails() {
 
   const [emails,        setEmails]        = useState([]);
   const [emailsLoading, setEmailsLoading] = useState(false);
-  const [synced,        setSynced]        = useState(false);
+  const [syncing,       setSyncing]       = useState(false);
+  const [loadedOnce,    setLoadedOnce]    = useState(false);
 
-  const [modalOpen,   setModalOpen]   = useState(false);
+  const [activeTab,     setActiveTab]     = useState('ALL');
+  const [expandedId,    setExpandedId]    = useState(null);
+
+  const [resumes,       setResumes]       = useState([]);
+  const activeResume = resumes.find(r => r.is_active) || null;
+
+  const [drawerOpen,  setDrawerOpen]  = useState(false);
   const [draftForm,   setDraftForm]   = useState({
     type: 'COLD_OUTREACH', recipient_email: '', job_title: '', company_name: '', context_notes: '',
   });
@@ -59,6 +87,7 @@ export default function Emails() {
   const [draft,       setDraft]       = useState(null); // { subject, body }
   const [saving,      setSaving]      = useState(false);
   const [sending,     setSending]     = useState(false);
+  const [activePreset, setActivePreset] = useState(null);
 
   const isMountedRef = useRef(true);
   useEffect(() => {
@@ -80,6 +109,34 @@ export default function Emails() {
   };
 
   useEffect(() => { fetchStatus(); }, []);
+
+  /* ── Load previously-synced emails from the DB (no Gmail round-trip) ── */
+  const loadEmails = async () => {
+    setEmailsLoading(true);
+    try {
+      const { data } = await emailAPI.list();
+      if (isMountedRef.current) setEmails(data.emails || []);
+    } catch (e) {
+      toast?.error(e.response?.data?.message || 'Failed to load emails.');
+    } finally {
+      if (isMountedRef.current) {
+        setEmailsLoading(false);
+        setLoadedOnce(true);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (connected) loadEmails();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
+
+  /* ── Active resume (for outreach context) ── */
+  useEffect(() => {
+    resumeAPI.getAll()
+      .then(({ data }) => { if (isMountedRef.current) setResumes(data || []); })
+      .catch(() => {});
+  }, []);
 
   /* ── Handle the ?gmail=... redirect from the OAuth callback ── */
   useEffect(() => {
@@ -117,7 +174,7 @@ export default function Emails() {
       await emailAPI.disconnect();
       setConnected(false);
       setEmails([]);
-      setSynced(false);
+      setLoadedOnce(false);
       toast?.success('Gmail account disconnected.');
     } catch (e) {
       toast?.error(e.response?.data?.message || 'Failed to disconnect Gmail.');
@@ -126,18 +183,17 @@ export default function Emails() {
     }
   };
 
-  /* ── Sync job emails ── */
+  /* ── Sync job emails from Gmail (upserts server-side), then reload from DB ── */
   const syncEmails = async () => {
-    setEmailsLoading(true);
+    setSyncing(true);
     try {
       const { data } = await emailAPI.fetchJobEmails();
-      setEmails(data.emails || []);
-      setSynced(true);
       if (data.classified === false) {
         toast?.warning(data.classification_error || 'Emails synced, but AI classification is unavailable right now.');
       } else {
         toast?.success(`Synced ${data.emails?.length || 0} job-related email${data.emails?.length === 1 ? '' : 's'}.`);
       }
+      await loadEmails();
     } catch (e) {
       if (e.response?.status === 428) {
         toast?.error('Please connect your Gmail account first.');
@@ -145,35 +201,45 @@ export default function Emails() {
         toast?.error(e.response?.data?.message || 'Failed to sync emails.');
       }
     } finally {
-      if (isMountedRef.current) setEmailsLoading(false);
+      if (isMountedRef.current) setSyncing(false);
     }
   };
 
-  /* ── Draft modal ── */
-  const openDraftModal = (email = null) => {
+  /* ── Filtering ── */
+  const filteredEmails = emails.filter(e => {
+    if (activeTab === 'INTERVIEWS')      return e.category === 'INTERVIEW_INVITE';
+    if (activeTab === 'ACTION_REQUIRED') return e.category === 'ACTION_REQUIRED';
+    if (activeTab === 'OUTREACH_SENT')   return e.direction === 'OUTBOUND';
+    return true;
+  });
+
+  /* ── Draft drawer ── */
+  const openDraftDrawer = (email = null) => {
     setDraft(null);
+    setActivePreset(null);
     if (email) {
       setDraftForm({
         type:            'FOLLOW_UP',
         recipient_email: extractEmailAddress(email.sender),
         job_title:       '',
-        company_name:    email.company_name || '',
+        company_name:    email.company_name && email.company_name !== 'Unknown' ? email.company_name : '',
         context_notes:   email.summary ? `Regarding: ${email.summary}` : `Regarding: ${email.subject || ''}`,
       });
     } else {
       setDraftForm({ type: 'COLD_OUTREACH', recipient_email: '', job_title: '', company_name: '', context_notes: '' });
     }
-    setModalOpen(true);
+    setDrawerOpen(true);
   };
 
-  const generateDraft = async () => {
-    if (!draftForm.recipient_email) {
+  const generateDraft = async (overrideForm) => {
+    const form = overrideForm || draftForm;
+    if (!form.recipient_email) {
       toast?.error('Recipient email is required.');
       return;
     }
     setGenerating(true);
     try {
-      const { data } = await emailAPI.generateDraft(draftForm);
+      const { data } = await emailAPI.generateDraft(form);
       setDraft({ subject: data.subject, body: data.body });
     } catch (e) {
       toast?.error(e.response?.data?.message || 'Failed to generate draft.');
@@ -182,12 +248,20 @@ export default function Emails() {
     }
   };
 
+  const applyPreset = (preset) => {
+    setActivePreset(preset.key);
+    const nextForm = { ...draftForm, type: preset.type, context_notes: preset.notes };
+    setDraftForm(nextForm);
+    generateDraft(nextForm);
+  };
+
   const saveToGmailDrafts = async () => {
     setSaving(true);
     try {
       await emailAPI.createDraft({ to: draftForm.recipient_email, subject: draft.subject, body: draft.body });
       toast?.success('Saved to Gmail Drafts!');
-      setModalOpen(false);
+      setDrawerOpen(false);
+      loadEmails();
     } catch (e) {
       if (e.response?.status === 428) {
         toast?.error('Please connect your Gmail account first.');
@@ -202,9 +276,10 @@ export default function Emails() {
   const sendNow = async () => {
     setSending(true);
     try {
-      await emailAPI.send({ to: draftForm.recipient_email, subject: draft.subject, body: draft.body });
+      await emailAPI.sendReply({ to: draftForm.recipient_email, subject: draft.subject, body: draft.body });
       toast?.success('Email sent!');
-      setModalOpen(false);
+      setDrawerOpen(false);
+      loadEmails();
     } catch (e) {
       if (e.response?.status === 428) {
         toast?.error('Please connect your Gmail account first.');
@@ -224,14 +299,14 @@ export default function Emails() {
         <div className="anim-fadeInUp" style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-end', flexWrap:'wrap', gap:12 }}>
           <div>
             <h1 style={{ fontSize:22, fontWeight:700, color:'var(--text-primary)', marginBottom:4 }}>
-              Email Intelligence & AI Outreach
+              AI Communication Hub
             </h1>
             <p style={{ fontSize:13, color:'var(--text-secondary)' }}>
               Track job-related emails automatically and draft AI-powered replies and outreach.
             </p>
           </div>
           {connected && (
-            <Button variant="primary" size="sm" icon={<PlusCircle size={13} />} onClick={() => openDraftModal(null)}>
+            <Button variant="primary" size="sm" icon={<PlusCircle size={13} />} onClick={() => openDraftDrawer(null)}>
               New AI Outreach
             </Button>
           )}
@@ -249,11 +324,11 @@ export default function Emails() {
               <div style={{ display:'flex', alignItems:'center', gap:10 }}>
                 <Badge color="success" dot>Gmail Connected</Badge>
                 <span style={{ fontSize:12, color:'var(--text-muted)' }}>
-                  {synced ? `${emails.length} job-related email${emails.length === 1 ? '' : 's'} loaded` : 'Sync to load your latest job-related emails'}
+                  {loadedOnce ? `${emails.length} email${emails.length === 1 ? '' : 's'} tracked` : 'Loading your synced emails...'}
                 </span>
               </div>
               <div style={{ display:'flex', gap:8 }}>
-                <Button variant="primary" size="sm" icon={<RefreshCw size={12} />} loading={emailsLoading} onClick={syncEmails}>
+                <Button variant="primary" size="sm" icon={<RefreshCw size={12} />} loading={syncing} onClick={syncEmails}>
                   Sync Emails
                 </Button>
                 <Button variant="ghost" size="sm" loading={disconnecting} onClick={disconnectGmail}>
@@ -281,37 +356,60 @@ export default function Emails() {
           )}
         </Card>
 
-        {/* ── Categorized emails feed ── */}
+        {/* ── Filter tabs + email feed ── */}
         {connected && (
           <Card className="anim-fadeInUp delay-2">
-            <p style={{ fontWeight:600, fontSize:15, color:'var(--text-primary)', marginBottom:16 }}>
-              Job-Related Emails
-            </p>
+            <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:16, borderBottom:'1px solid var(--border)', paddingBottom:14 }}>
+              {TABS.map(tab => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  style={{
+                    padding:      '7px 14px',
+                    borderRadius: 8,
+                    border:       'none',
+                    cursor:       'pointer',
+                    fontSize:     12.5,
+                    fontWeight:   600,
+                    background:   activeTab === tab.key ? 'var(--accent)' : 'var(--bg-elevated)',
+                    color:        activeTab === tab.key ? '#fff' : 'var(--text-secondary)',
+                    transition:   'all 0.15s',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
             {emailsLoading ? (
               <div style={{ display:'flex', justifyContent:'center', padding:40 }}>
                 <Spinner size={28} thickness={3} />
               </div>
-            ) : !synced ? (
+            ) : !loadedOnce ? (
               <EmptyState
                 icon={<Mail size={22} />}
-                title="Not synced yet"
-                desc='Click "Sync Emails" above to fetch your latest job-related messages.'
+                title="Loading..."
+                desc="Fetching your tracked emails."
               />
-            ) : emails.length === 0 ? (
+            ) : filteredEmails.length === 0 ? (
               <EmptyState
                 icon="📭"
-                title="No job-related emails found"
-                desc="We searched for application, interview, offer, and status emails but didn't find any recent matches."
+                title="No emails here"
+                desc={emails.length === 0
+                  ? 'Click "Sync Emails" above to fetch your latest job-related messages.'
+                  : 'No emails match this filter yet.'}
               />
             ) : (
               <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                {emails.map((email, i) => {
-                  const style = CATEGORY_STYLES[email.category] || CATEGORY_STYLES.OTHER;
+                {filteredEmails.map((email, i) => {
+                  const isOutbound = email.direction === 'OUTBOUND';
+                  const style = styleFor(email.category);
                   const Icon  = style.icon;
+                  const key   = email.email_id ?? email.id ?? i;
+                  const isExpanded = expandedId === key;
                   return (
                     <div
-                      key={email.id || i}
+                      key={key}
                       className={`anim-fadeInUp delay-${Math.min(i + 1, 5)}`}
                       style={{
                         background:   'var(--bg-elevated)',
@@ -321,49 +419,86 @@ export default function Emails() {
                         display:      'flex',
                         flexDirection:'column',
                         gap:          8,
+                        cursor:       'pointer',
                       }}
+                      onClick={() => setExpandedId(isExpanded ? null : key)}
                     >
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:12 }}>
                         <div style={{ flex:1, minWidth:0 }}>
                           <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, marginBottom:5 }}>
-                            {email.category && (
+                            {isOutbound ? (
+                              <Badge color="purple" size="sm">
+                                <Send size={10} style={{ marginRight:2 }} /> Outreach Sent
+                              </Badge>
+                            ) : email.category && (
                               <Badge color={style.color} size="sm">
                                 <Icon size={10} style={{ marginRight:2 }} /> {style.label}
                               </Badge>
                             )}
-                            {email.company_name && (
+                            {email.company_name && email.company_name !== 'Unknown' && (
                               <span style={{ display:'flex', alignItems:'center', gap:4, fontSize:11, color:'var(--text-secondary)' }}>
                                 <Building2 size={11} /> {email.company_name}
                               </span>
                             )}
-                            {email.date && (
+                            {(email.date || email.synced_at) && (
                               <span style={{ display:'flex', alignItems:'center', gap:4, fontSize:11, color:'var(--text-muted)' }}>
-                                <CalendarDays size={11} /> {formatDate(email.date)}
+                                <CalendarDays size={11} /> {formatDate(email.date || email.synced_at)}
                               </span>
+                            )}
+                            {email.linked_job_id && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); navigate('/proposals'); }}
+                                style={{
+                                  display:'flex', alignItems:'center', gap:4, fontSize:11, fontWeight:600,
+                                  color:'var(--accent)', background:'none', border:'none', cursor:'pointer', padding:0,
+                                }}
+                                title={email.linked_job_title}
+                              >
+                                <ExternalLink size={11} /> View Linked Application
+                              </button>
                             )}
                           </div>
                           <p style={{ fontSize:13, fontWeight:600, color:'var(--text-primary)', marginBottom:2 }}>
                             {email.subject || 'No subject'}
                           </p>
                           <p style={{ display:'flex', alignItems:'center', gap:4, fontSize:11, color:'var(--text-muted)' }}>
-                            <User size={11} /> {email.sender || 'Unknown sender'}
+                            <User size={11} /> {isOutbound ? `To: ${email.recipient || 'Unknown'}` : (email.sender || 'Unknown sender')}
                           </p>
                         </div>
 
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={<Sparkles size={12} />}
-                          onClick={() => openDraftModal(email)}
-                        >
-                          Draft AI Response
-                        </Button>
+                        <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                          {!isOutbound && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              icon={<Sparkles size={12} />}
+                              onClick={(e) => { e.stopPropagation(); openDraftDrawer(email); }}
+                            >
+                              Draft AI Response
+                            </Button>
+                          )}
+                          {isExpanded ? <ChevronUp size={16} color="var(--text-muted)" /> : <ChevronDown size={16} color="var(--text-muted)" />}
+                        </div>
                       </div>
 
                       {email.summary && (
                         <p style={{ fontSize:12, color:'var(--text-secondary)', lineHeight:1.6, fontStyle:'italic' }}>
                           {email.summary}
                         </p>
+                      )}
+
+                      {isExpanded && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            marginTop:8, padding:14, borderRadius:10,
+                            background:'var(--bg-card)', border:'1px solid var(--border)',
+                            fontSize:12.5, color:'var(--text-secondary)', lineHeight:1.8,
+                            whiteSpace:'pre-wrap', maxHeight:320, overflowY:'auto',
+                          }}
+                        >
+                          {email.body || email.snippet || 'No content available.'}
+                        </div>
                       )}
                     </div>
                   );
@@ -374,15 +509,68 @@ export default function Emails() {
         )}
       </div>
 
-      {/* ── AI draft modal ── */}
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
+      {/* ── AI draft drawer ── */}
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
         title={draft ? 'Review & Send' : 'Draft AI Response'}
-        maxWidth={620}
+        width={520}
       >
         {!draft ? (
           <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
+            {draftForm.type === 'COLD_OUTREACH' && (
+              activeResume ? (
+                <div style={{
+                  display:'flex', alignItems:'center', gap:8, padding:'8px 12px',
+                  borderRadius:8, background:'rgba(16,185,129,0.08)', border:'1px solid rgba(16,185,129,0.2)',
+                }}>
+                  <FileText size={13} color="#10B981" />
+                  <span style={{ fontSize:12, color:'var(--text-secondary)' }}>
+                    Using resume: <strong style={{ color:'var(--text-primary)' }}>{getResumeDisplayName(activeResume)}</strong>
+                  </span>
+                </div>
+              ) : (
+                <div style={{
+                  display:'flex', alignItems:'center', gap:8, padding:'8px 12px',
+                  borderRadius:8, background:'rgba(245,158,11,0.08)', border:'1px solid rgba(245,158,11,0.2)',
+                }}>
+                  <AlertTriangle size={13} color="#F59E0B" />
+                  <span style={{ fontSize:12, color:'var(--text-secondary)' }}>
+                    No active resume set — the draft will be generated without resume context.
+                  </span>
+                </div>
+              )
+            )}
+
+            <div>
+              <label style={{ fontSize:12, fontWeight:500, color:'var(--text-secondary)', display:'block', marginBottom:8 }}>
+                Quick Presets
+              </label>
+              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                {PRESETS.map(preset => {
+                  const PresetIcon = preset.icon;
+                  return (
+                    <Button
+                      key={preset.key}
+                      variant={activePreset === preset.key ? 'primary' : 'secondary'}
+                      size="sm"
+                      icon={<PresetIcon size={12} />}
+                      loading={generating && activePreset === preset.key}
+                      disabled={!draftForm.recipient_email}
+                      onClick={() => applyPreset(preset)}
+                    >
+                      {preset.label}
+                    </Button>
+                  );
+                })}
+              </div>
+              {!draftForm.recipient_email && (
+                <p style={{ fontSize:11, color:'var(--text-muted)', marginTop:6 }}>
+                  Add a recipient email below to use a quick preset.
+                </p>
+              )}
+            </div>
+
             <div>
               <label style={{ fontSize:12, fontWeight:500, color:'var(--text-secondary)', display:'block', marginBottom:6 }}>
                 Email Type
@@ -439,7 +627,7 @@ export default function Emails() {
               />
             </div>
 
-            <Button variant="primary" size="md" icon={<Sparkles size={13} />} loading={generating} onClick={generateDraft}>
+            <Button variant="primary" size="md" icon={<Sparkles size={13} />} loading={generating && !activePreset} onClick={() => generateDraft()}>
               Generate Draft
             </Button>
           </div>
@@ -447,7 +635,7 @@ export default function Emails() {
           <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
               <Badge color="success" dot>AI Powered</Badge>
-              <Button variant="ghost" size="sm" icon={<RefreshCw size={12} />} onClick={() => setDraft(null)}>
+              <Button variant="ghost" size="sm" icon={<RefreshCw size={12} />} onClick={() => { setDraft(null); setActivePreset(null); }}>
                 Edit Fields & Regenerate
               </Button>
             </div>
@@ -479,12 +667,12 @@ export default function Emails() {
                 Save to Gmail Drafts
               </Button>
               <Button variant="primary" size="sm" icon={<Send size={12} />} loading={sending} onClick={sendNow}>
-                Send Email Now
+                Send Email directly via Gmail
               </Button>
             </div>
           </div>
         )}
-      </Modal>
+      </Drawer>
     </AppLayout>
   );
 }

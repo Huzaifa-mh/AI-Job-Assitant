@@ -3,6 +3,7 @@ const axios = require('axios');
 const { createOAuth2Client, GMAIL_SCOPES } = require('../config/googleOAuth');
 const { saveTokens, isConnected, disconnect } = require('../services/gmailTokenService');
 const { listJobEmails, createDraft, sendEmail, sendEmailWithAttachments } = require('../services/gmailApiService');
+const { getPool, sql } = require('../config/db');
 require('dotenv').config();
 
 const FRONTEND_URL   = process.env.FRONTEND_URL   || 'http://localhost:5173';
@@ -98,10 +99,62 @@ const disconnectGmail = async (req, res, next) => {
   }
 };
 
+// Upserts synced+classified inbound emails into the Emails table, keyed on
+// (user_id, gmail_message_id) — re-syncing just refreshes classification/body.
+const upsertSyncedEmails = async (userId, emails) => {
+  const pool = getPool();
+  for (const e of emails) {
+    const messageDate = e.date ? new Date(e.date) : null;
+    await pool.request()
+      .input('user_id',          sql.Int,       userId)
+      .input('gmail_message_id', sql.NVarChar,  e.id)
+      .input('sender',           sql.NVarChar,  e.sender || null)
+      .input('subject',          sql.NVarChar,  e.subject || null)
+      .input('body',             sql.NVarChar(sql.MAX), e.body || null)
+      .input('snippet',          sql.NVarChar,  e.snippet || null)
+      .input('category',         sql.VarChar,   e.category || null)
+      .input('company_name',     sql.NVarChar,  e.company_name || null)
+      .input('summary',          sql.NVarChar,  e.summary || null)
+      .input('message_date',     sql.DateTime,  Number.isNaN(messageDate?.getTime()) ? null : messageDate)
+      .query(`
+        MERGE Emails AS target
+        USING (SELECT @user_id AS user_id, @gmail_message_id AS gmail_message_id) AS src
+          ON target.user_id = src.user_id AND target.gmail_message_id = src.gmail_message_id
+        WHEN MATCHED THEN
+          UPDATE SET sender = @sender, subject = @subject, body = @body, snippet = @snippet,
+                     category = @category, company_name = @company_name, summary = @summary,
+                     message_date = @message_date, synced_at = GETDATE()
+        WHEN NOT MATCHED THEN
+          INSERT (user_id, gmail_message_id, direction, sender, subject, body, snippet, category, company_name, summary, message_date)
+          VALUES (@user_id, @gmail_message_id, 'INBOUND', @sender, @subject, @body, @snippet, @category, @company_name, @summary, @message_date);
+      `);
+  }
+};
+
+// Records an outbound email (sent/drafted via the AI outreach composer) so it shows
+// up under the "Outreach Sent" tab. Best-effort — failures here shouldn't break sending.
+const recordOutboundEmail = async (userId, { to, subject, body }) => {
+  try {
+    const pool = getPool();
+    await pool.request()
+      .input('user_id',   sql.Int,      userId)
+      .input('recipient', sql.NVarChar, to || null)
+      .input('subject',   sql.NVarChar, subject || null)
+      .input('body',      sql.NVarChar(sql.MAX), body || null)
+      .query(`
+        INSERT INTO Emails (user_id, direction, recipient, subject, body, message_date)
+        VALUES (@user_id, 'OUTBOUND', @recipient, @subject, @body, GETDATE())
+      `);
+  } catch (error) {
+    console.error('Failed to record outbound email:', error.message);
+  }
+};
+
 // GET /api/email/fetch-job-emails
 // Fetches the latest job-related Gmail messages and forwards them to the Python AI
-// service for batch categorization. If classification fails, the raw emails are still
-// returned (with classified: false) rather than failing the whole request.
+// service for batch categorization, then upserts the results into the Emails table.
+// If classification fails, the raw emails are still returned (with classified: false)
+// rather than failing the whole request.
 const fetchJobEmails = async (req, res, next) => {
   try {
     const emails = await listJobEmails(req.user.user_id);
@@ -124,9 +177,12 @@ const fetchJobEmails = async (req, res, next) => {
         summary:      byId.get(e.id)?.summary      || null,
       }));
 
+      await upsertSyncedEmails(req.user.user_id, enriched);
+
       return res.json({ emails: enriched, classified: true });
     } catch (aiError) {
       console.error('Email classification failed:', aiError.response?.data?.detail || aiError.message);
+      await upsertSyncedEmails(req.user.user_id, emails);
       return res.json({
         emails,
         classified:            false,
@@ -135,6 +191,47 @@ const fetchJobEmails = async (req, res, next) => {
     }
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    next(error);
+  }
+};
+
+// GET /api/email/list
+// Reads previously-synced emails (and any outbound outreach we've sent) from the
+// Emails table, with a best-effort application linkage: matches the classified
+// company_name against the user's saved application history (Proposals x Jobs)
+// via a case-insensitive substring match.
+const listEmailsHandler = async (req, res, next) => {
+  try {
+    const pool = getPool();
+    const result = await pool.request()
+      .input('user_id', sql.Int, req.user.user_id)
+      .query(`
+        SELECT
+          e.email_id, e.gmail_message_id AS id, e.direction, e.sender, e.recipient,
+          e.subject, e.body, e.snippet, e.category, e.company_name, e.summary,
+          e.message_date AS date, e.synced_at,
+          linked.job_id  AS linked_job_id,
+          linked.title   AS linked_job_title
+        FROM Emails e
+        OUTER APPLY (
+          SELECT TOP 1 j.job_id, j.title
+          FROM Proposals p
+          JOIN Jobs j ON j.job_id = p.job_id
+          WHERE p.user_id = e.user_id
+            AND e.company_name IS NOT NULL
+            AND e.company_name <> 'Unknown'
+            AND (
+              LOWER(j.company) LIKE '%' + LOWER(e.company_name) + '%'
+              OR LOWER(e.company_name) LIKE '%' + LOWER(j.company) + '%'
+            )
+          ORDER BY p.created_at DESC
+        ) linked
+        WHERE e.user_id = @user_id
+        ORDER BY COALESCE(e.message_date, e.synced_at) DESC
+      `);
+
+    res.json({ emails: result.recordset });
+  } catch (error) {
     next(error);
   }
 };
@@ -175,6 +272,7 @@ const createEmailDraft = async (req, res, next) => {
     }
 
     const draft = await createDraft(req.user.user_id, { to, subject, body });
+    await recordOutboundEmail(req.user.user_id, { to, subject, body });
     res.status(201).json({ message: 'Draft created successfully.', draft_id: draft.id, subject, body });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
@@ -195,6 +293,7 @@ const sendEmailNow = async (req, res, next) => {
     }
 
     const sent = await sendEmail(req.user.user_id, { to, subject, body });
+    await recordOutboundEmail(req.user.user_id, { to, subject, body });
     res.json({ message: 'Email sent successfully.', message_id: sent.id });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
@@ -260,6 +359,7 @@ module.exports = {
   getGmailStatus,
   disconnectGmail,
   fetchJobEmails,
+  listEmailsHandler,
   createEmailDraft,
   sendEmailNow,
   generateEmailDraft,
