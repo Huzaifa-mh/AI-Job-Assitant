@@ -111,3 +111,10 @@ export const emailAPI = {
   sendReply:      (data) => API.post('/email/send-reply',      data, { timeout: 60000 }),
   sendApplication: (data) => API.post('/email/send-application', data, { timeout: 60000 }),
 };
+
+// ── Notifications ──────────────────────────────────────
+export const notificationAPI = {
+  list:        ()   => API.get('/notifications'),
+  markRead:    (id) => API.patch(`/notifications/${id}/read`),
+  markAllRead: ()   => API.patch('/notifications/read-all'),
+};

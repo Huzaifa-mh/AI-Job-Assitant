@@ -1,6 +1,7 @@
 const axios            = require('axios');
 const { getPool, sql } = require('../config/db');
 const { getActiveResumeId } = require('../services/resumeService');
+const { createNotification } = require('../services/notificationService');
 
 const FASTAPI_URL = 'http://localhost:8000';
 
@@ -45,6 +46,16 @@ const matchAllJobs = async (req, res, next) => {
     const response = await axios.post(`${FASTAPI_URL}/match-all-jobs`, {
       user_id,
       resume_id,
+    });
+
+    const matchedCount = response.data?.results?.length ?? response.data?.matched_count ?? null;
+    createNotification(user_id, {
+      type:    'job_scoring',
+      title:   'Job scoring updated',
+      message: matchedCount != null
+        ? `Your resume was scored against ${matchedCount} job${matchedCount === 1 ? '' : 's'}. New match results are ready.`
+        : 'Your resume was rescored against the latest jobs. New match results are ready.',
+      link:    '/analytics',
     });
 
     res.json(response.data);

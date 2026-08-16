@@ -4,6 +4,7 @@ const fs              = require('fs');
 const { getPool, sql } = require('../config/db');
 const { extractSkills } = require('../utils/skillKeywords');
 const { getActiveResumeId } = require('../services/resumeService');
+const { createNotification } = require('../services/notificationService');
 require('dotenv').config();
 
 const UPLOADS_DIR = path.join(__dirname, '../Uploads');
@@ -418,6 +419,13 @@ const tailorResume = async (req, res, next) => {
       resume_id,
       job_id,
     }, { timeout: AI_SERVICE_TIMEOUT_MS });
+
+    createNotification(userId, {
+      type:    'resume_tailored',
+      title:   'Tailored resume ready',
+      message: 'Your AI-tailored resume has finished generating and is ready to preview.',
+      link:    '/resume',
+    });
 
     res.json(data);
   } catch (error) {

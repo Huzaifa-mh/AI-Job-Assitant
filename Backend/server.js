@@ -49,6 +49,9 @@ app.use('/api/email', emailRoutes);
 const whatsappRoutes = require('./Routes/whatsappRoutes');
 app.use('/api/whatsapp', whatsappRoutes);
 
+const notificationRoutes = require('./Routes/notificationRoutes');
+app.use('/api/notifications', notificationRoutes);
+
 // Must be registered after every route above — Express only routes errors to
 // middleware registered later in the stack, so mounting this earlier (as it was
 // before) meant errors thrown by routes below it fell through to Express's default

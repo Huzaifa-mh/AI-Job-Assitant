@@ -13,18 +13,19 @@ import EmptyState   from '../components/ui/EmptyState';
 import ProgressBar  from '../components/ui/ProgressBar';
 import { TOKENS as T } from '../utils/designTokens';
 import {
-  FileText, Briefcase, TrendingUp, Zap,
-  BarChart3, ArrowRight,
+  FileText, Briefcase, TrendingUp, Sparkles as SparklesIcon,
+  BarChart3, ArrowRight, Mail,
   Sparkles, Clock, CheckCircle, Upload,
 } from 'lucide-react';
 
 /* ── Quick action tiles ── */
 const QUICK_ACTIONS = [
-  { icon: Upload,        label:'Upload Resume',    sub:'Parse & extract skills',   to:'/resume',      color:'#6366F1' },
-  { icon: Briefcase,     label:'Match Jobs',       sub:'Find opportunities',        to:'/jobs',        color:'#8B5CF6' },
-  { icon: TrendingUp,    label:'Skill Gap',        sub:'See what to learn',         to:'/skills',      color:'#10B981' },
-  { icon: Zap,           label:'Write Proposal',   sub:'AI cover letter',           to:'/proposals',   color:'#F59E0B' },
-  { icon: BarChart3,     label:'View Analytics',   sub:'Career insights',           to:'/analytics',   color:'#06B6D4' },
+  { icon: Upload,        label:'Upload Resume',      sub:'Parse & extract skills',          to:'/resume',      color:'#6366F1' },
+  { icon: Briefcase,     label:'Match Jobs',         sub:'Find opportunities',              to:'/jobs',        color:'#8B5CF6' },
+  { icon: TrendingUp,    label:'Skill Gap',          sub:'See what to learn',               to:'/skills',      color:'#10B981' },
+  { icon: SparklesIcon,  label:'Application Studio', sub:'Tailor resumes & cover letters',  to:'/proposals',   color:'#F59E0B' },
+  { icon: Mail,          label:'Email Outreach',     sub:'Draft AI replies & send applications', to:'/emails', color:'#EC4899' },
+  { icon: BarChart3,     label:'View Analytics',     sub:'Career insights',                 to:'/analytics',   color:'#06B6D4' },
 ];
 
 /* ── AI tips ── */
@@ -364,7 +365,7 @@ export default function Dashboard() {
                   { label:'Account created',   done: true  },
                   { label:'Resume uploaded',    done: !!processedResume },
                   { label:'Jobs matched',       done: topMatches.length > 0 },
-                  { label:'Proposal generated', done: false },
+                  { label:'Application tailored', done: false },
                 ].map(({ label, done }) => (
                   <div key={label} style={{ display:'flex', alignItems:'center', gap:8 }}>
                     <CheckCircle

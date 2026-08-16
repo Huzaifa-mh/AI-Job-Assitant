@@ -4,6 +4,7 @@ const { createOAuth2Client, GMAIL_SCOPES } = require('../config/googleOAuth');
 const { saveTokens, isConnected, disconnect } = require('../services/gmailTokenService');
 const { listJobEmails, createDraft, sendEmail, sendEmailWithAttachments } = require('../services/gmailApiService');
 const { getPool, sql } = require('../config/db');
+const { createNotification } = require('../services/notificationService');
 require('dotenv').config();
 
 const FRONTEND_URL   = process.env.FRONTEND_URL   || 'http://localhost:5173';
@@ -179,6 +180,15 @@ const fetchJobEmails = async (req, res, next) => {
 
       await upsertSyncedEmails(req.user.user_id, enriched);
 
+      if (enriched.length > 0) {
+        createNotification(req.user.user_id, {
+          type:    'email_sync',
+          title:   'New email sync alert',
+          message: `${enriched.length} new job-related email${enriched.length === 1 ? '' : 's'} synced from your inbox.`,
+          link:    '/emails',
+        });
+      }
+
       return res.json({ emails: enriched, classified: true });
     } catch (aiError) {
       console.error('Email classification failed:', aiError.response?.data?.detail || aiError.message);
@@ -346,6 +356,14 @@ const sendApplicationEmail = async (req, res, next) => {
     }
 
     const sent = await sendEmailWithAttachments(req.user.user_id, { to, subject, body, attachments });
+
+    createNotification(req.user.user_id, {
+      type:    'application_sent',
+      title:   'Application sent',
+      message: `Your application to ${to} was sent successfully.`,
+      link:    '/emails',
+    });
+
     res.json({ message: 'Application sent successfully.', message_id: sent.id });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });

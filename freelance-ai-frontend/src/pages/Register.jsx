@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Button   from '../components/ui/Button';
 import Input    from '../components/ui/Input';
 import { Sparkles, Mail, Lock, User, ArrowRight, CheckCircle } from 'lucide-react';
+import NexusLogo from '../components/ui/NexusLogo';
 
 const PERKS = [
   'AI resume analysis in under 10 seconds',
@@ -60,15 +61,10 @@ export default function Register() {
 
         {/* Logo */}
         <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:56 }}>
-          <div style={{
-            width:          36, height:36, borderRadius:9,
-            background:     'linear-gradient(135deg, #6366F1, #8B5CF6)',
-            display:        'flex', alignItems:'center', justifyContent:'center',
-            boxShadow:      '0 4px 14px rgba(99,102,241,0.4)',
-          }}>
-            <Sparkles size={16} color="white" />
-          </div>
-          <span style={{ fontWeight:700, fontSize:15, color:'var(--text-primary)' }}>FreelanceAI</span>
+          <NexusLogo size={36} />
+          <span style={{ fontWeight:800, fontSize:15, color:'var(--text-primary)', letterSpacing:'0.08em', textTransform:'uppercase' }}>
+            Nexus
+          </span>
         </div>
 
         <div className="anim-fadeInUp">
