@@ -3,12 +3,13 @@ import { AthenaProvider } from './AthenaProvider';
 import AthenaButton from './AthenaButton';
 import AthenaPanel from './AthenaPanel';
 
-// Mounted once at the app root. Renders nothing on public pages (no user) —
-// this is what makes Athena "available on every authenticated page" without
-// touching routing, the Protected wrapper, or any individual page.
+// Mounted inside AppLayout, which only ever renders behind the Protected
+// route wrapper — so this never reaches public pages (login/register/landing).
+// The isAuthenticated check is a second, explicit guard: no valid user + JWT
+// pair, no widget, no RAG requests.
 export default function AthenaWidget() {
-  const { user } = useAuth();
-  if (!user) return null;
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) return null;
 
   return (
     <AthenaProvider>

@@ -16,9 +16,6 @@ import Emails      from './pages/Emails';
 import Analytics from './pages/Analytics';
 import Profile from './pages/Profile';
 
-// ── Global AI assistant ──
-import AthenaWidget from './components/athena/AthenaWidget';
-
 // ── Protected route wrapper ──
 function Protected({ children }) {
   const { user } = useAuth();
@@ -57,7 +54,6 @@ export default function App() {
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
-      <AthenaWidget />
     </AuthProvider>
   );
 }

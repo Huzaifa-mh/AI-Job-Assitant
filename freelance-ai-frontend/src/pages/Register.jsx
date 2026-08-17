@@ -5,12 +5,13 @@ import Button   from '../components/ui/Button';
 import Input    from '../components/ui/Input';
 import { Sparkles, Mail, Lock, User, ArrowRight, CheckCircle } from 'lucide-react';
 import NexusLogo from '../components/ui/NexusLogo';
+import ThemeToggle from '../components/ui/ThemeToggle';
 
 const PERKS = [
   'AI resume analysis in under 10 seconds',
   'Real LinkedIn job matching via JSearch API',
   'Skill gap detection and learning roadmap',
-  'AI proposal generator for every application',
+  'Application Studio — tailored resumes & cover letters for every job',
 ];
 
 export default function Register() {
@@ -39,7 +40,13 @@ export default function Register() {
       display:        'grid',
       gridTemplateColumns: '1fr 1fr',
       background:     'var(--bg)',
+      position:       'relative',
     }}>
+
+      {/* Theme toggle */}
+      <div style={{ position:'absolute', top:20, right:24, zIndex:10 }}>
+        <ThemeToggle />
+      </div>
 
       {/* ── Left panel — perks ── */}
       <div style={{
@@ -81,7 +88,7 @@ export default function Register() {
           </h2>
           <p style={{ fontSize:15, color:'var(--text-secondary)', marginBottom:40, lineHeight:1.7 }}>
             Join 50,000+ freelancers using AI to land better clients,
-            write winning proposals, and grow their income.
+            send tailored applications, and grow their income.
           </p>
 
           <div style={{ display:'flex', flexDirection:'column', gap:14 }}>

@@ -8,6 +8,7 @@ export function AuthProvider({ children }) {
     try { return JSON.parse(localStorage.getItem('user') || 'null'); }
     catch { return null; }
   });
+  const [token,   setToken]   = useState(() => localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(false);
 
   const login = async (email, password) => {
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
       localStorage.setItem('token', data.token);
       localStorage.setItem('user',  JSON.stringify(data.user));
       setUser(data.user);
+      setToken(data.token);
       return { success: true };
     } catch (e) {
       return { success: false, error: e.response?.data?.message || 'Login failed' };
@@ -32,6 +34,7 @@ export function AuthProvider({ children }) {
       localStorage.setItem('token', data.token);
       localStorage.setItem('user',  JSON.stringify(data.user));
       setUser(data.user);
+      setToken(data.token);
       return { success: true };
     } catch (e) {
       return { success: false, error: e.response?.data?.message || 'Registration failed' };
@@ -44,6 +47,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
+    setToken(null);
   };
 
   const updateUser = (updates) => {
@@ -53,7 +57,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, token, isAuthenticated: !!(user && token), loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

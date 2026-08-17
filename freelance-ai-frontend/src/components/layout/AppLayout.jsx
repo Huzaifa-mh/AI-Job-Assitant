@@ -3,6 +3,7 @@ import Topbar       from './Topbar';
 import ToastContainer from '../ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { createContext, useContext } from 'react';
+import AthenaWidget from '../athena/AthenaWidget';
 
 // Make toast available to all pages via context
 const ToastContext = createContext(null);
@@ -44,6 +45,9 @@ export default function AppLayout({ children }) {
 
         {/* Global toast notifications */}
         <ToastContainer toasts={toasts} onRemove={removeToast} />
+
+        {/* Athena AI assistant — only ever mounted inside the authenticated layout */}
+        <AthenaWidget />
       </div>
     </ToastContext.Provider>
   );

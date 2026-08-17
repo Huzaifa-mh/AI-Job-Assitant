@@ -2,13 +2,14 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Sparkles, ArrowRight, FileText, Briefcase,
-  TrendingUp, Zap, BarChart3,
+  TrendingUp, Zap, Mail,
   CheckCircle, ChevronDown, ChevronUp,
   ChevronLeft, ChevronRight, Play, Pause,
   Upload,
 } from 'lucide-react';
 import Button from '../components/ui/Button';
 import NexusLogo from '../components/ui/NexusLogo';
+import ThemeToggle from '../components/ui/ThemeToggle';
 
 /* ══════════════════════════════════════════
    DATA
@@ -18,13 +19,13 @@ const STATS = [
   { value:'50K+',  label:'Freelancers'     },
   { value:'94%',   label:'Match Accuracy'  },
   { value:'$2.4M', label:'Avg Salary Boost'},
-  { value:'10x',   label:'Faster Proposals'},
+  { value:'10x',   label:'Faster Applications'},
 ];
 
 const FAQS = [
   { q:'How accurate is the job matching?',           a:'Our AI achieves ~94% accuracy using skill overlap scoring combined with TF-IDF semantic matching against real LinkedIn job descriptions fetched via JSearch API.' },
   { q:'Can I try before subscribing?',                a:'Yes — the Starter plan is permanently free with generous limits. No credit card required.' },
-  { q:'How does the proposal generator work?',       a:'It reads your resume and the job description, then generates a fully tailored proposal using Gemini AI. It also identifies your fit points and gap acknowledgments.' },
+  { q:'How does the Application Studio work?',       a:'It reads your resume and the job description, then generates an ATS-optimized resume and a tailored cover letter using Gemini AI — plus a ready-to-send recruiter email. It identifies your fit points and gap acknowledgments honestly.' },
   { q:'Is my resume data secure?',                   a:'Your data is encrypted at rest and in transit. We never share personal information with third parties.' },
   { q:'What platforms does job matching pull from?', a:'We use the JSearch API which aggregates jobs from LinkedIn, Indeed, Glassdoor, and hundreds of company career pages in real time.' },
 ];
@@ -33,12 +34,12 @@ const STEPS = [
   { num:'01', title:'Upload Resume',    desc:'PDF or DOCX, parsed in seconds', icon:FileText,   color:'#6366F1' },
   { num:'02', title:'Get Matched',      desc:'Live jobs ranked by fit score',  icon:Briefcase,  color:'#8B5CF6' },
   { num:'03', title:'Close Skill Gaps', desc:'See what to learn next',         icon:TrendingUp, color:'#10B981' },
-  { num:'04', title:'Generate & Track', desc:'AI proposals, logged over time', icon:Zap,        color:'#F59E0B' },
+  { num:'04', title:'Tailor & Apply',   desc:'Generate ATS-optimized resumes, tailored cover letters, and send 1-click recruiter emails.', icon:Zap, color:'#F59E0B' },
 ];
 
 const COMPARISON_ROWS = [
   { label:'Time to find matching jobs', manual:'2–3 hrs / day',  ai:'Instant, auto-ranked' },
-  { label:'Proposal writing',           manual:'30–45 min each', ai:'Generated in seconds' },
+  { label:'Application writing',        manual:'30–45 min each', ai:'Application kits generated in seconds' },
   { label:'Skill gap awareness',        manual:'Guesswork',      ai:'Data-driven, ranked by demand' },
   { label:'Application tracking',       manual:'Spreadsheets',   ai:'Automatic analytics dashboard' },
   { label:'Jobs reviewed per session',  manual:'10–15',          ai:'50+, pre-filtered by fit' },
@@ -78,21 +79,21 @@ const FEATURES = [
   },
   {
     id:      4,
-    tag:     'AI Proposals',
+    tag:     'Application Studio',
     icon:    Zap,
     color:   '#F59E0B',
-    title:   'Cover letters that actually get responses',
-    desc:    'Pick any of your top matched jobs and generate a tailored proposal in one click. Gemini AI reads both your resume and the job description to write a proposal specific to the role.',
-    bullets: ['Tailored to each job description','Highlights your fit points','Acknowledges skill gaps honestly','Editable before sending'],
+    title:   'Application kits that actually get responses',
+    desc:    'Pick any of your top matched jobs and generate a full application kit in one click. Gemini AI reads both your resume and the job description to produce an ATS-optimized resume and a tailored cover letter specific to the role.',
+    bullets: ['ATS-optimized resume, tailored per job','Matching cover letter generated instantly','Highlights your fit points, honestly','Editable before sending'],
   },
   {
     id:      5,
-    tag:     'Analytics',
-    icon:    BarChart3,
+    tag:     'Email Intelligence',
+    icon:    Mail,
     color:   '#06B6D4',
-    title:   'Track your career growth over time',
-    desc:    'Every match and proposal is logged. View your average match score trend, skill distribution, and proposal success rate through beautiful interactive charts.',
-    bullets: ['Match score trend line','Skill distribution pie chart','Top matched jobs ranked','Career growth timeline'],
+    title:   'Email Intelligence & AI Outreach',
+    desc:    'Send 1-click recruiter emails straight from your application kit, then track every response in one inbox. We flag interview invites automatically and help you draft replies directly from Gmail.',
+    bullets: ['Tracks recruiter responses automatically','Interview invite badges surfaced instantly','Direct Gmail response drafting','One inbox for every application thread'],
   },
 ];
 
@@ -267,19 +268,25 @@ function SkillGapPreview() {
   );
 }
 
-function ProposalPreview() {
+function ApplicationStudioPreview() {
   return (
     <PreviewShell>
       <div style={{ background:'rgba(99,102,241,0.1)', border:'1px solid rgba(99,102,241,0.25)', borderRadius:9, padding:'9px 12px', marginBottom:12, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
         <div>
           <p style={{ fontSize:11, fontWeight:600, color:'#F9FAFB' }}>React Developer — TechCorp</p>
-          <p style={{ fontSize:10, color:'#9CA3AF' }}>87% match · AI generating...</p>
+          <p style={{ fontSize:10, color:'#9CA3AF' }}>87% match · Generating application kit...</p>
         </div>
         <span style={{ fontSize:10, color:'#A5B4FC', background:'rgba(99,102,241,0.18)', padding:'2px 8px', borderRadius:12, fontWeight:600 }}>87%</span>
       </div>
 
+      <div style={{ display:'flex', gap:6, marginBottom:9 }}>
+        <span style={{ fontSize:9, fontWeight:600, color:'#A5B4FC', background:'rgba(99,102,241,0.15)', padding:'3px 9px', borderRadius:20 }}>ATS Resume</span>
+        <span style={{ fontSize:9, fontWeight:600, color:'#FCD34D', background:'rgba(245,158,11,0.15)', padding:'3px 9px', borderRadius:20 }}>Cover Letter</span>
+        <span style={{ fontSize:9, fontWeight:600, color:'#6EE7B7', background:'rgba(16,185,129,0.15)', padding:'3px 9px', borderRadius:20 }}>Recruiter Email</span>
+      </div>
+
       <div style={{ background:'#111f38', border:'1px solid #1e2d45', borderRadius:7, padding:'7px 10px', marginBottom:9 }}>
-        <p style={{ fontSize:9, color:'#6B7280', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:3 }}>Subject line</p>
+        <p style={{ fontSize:9, color:'#6B7280', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:3 }}>Cover letter — subject line</p>
         <p style={{ fontSize:11, color:'#E0E7FF' }}>Application for React Developer — Muhammad Huzaifa</p>
       </div>
 
@@ -302,22 +309,20 @@ function ProposalPreview() {
   );
 }
 
-function AnalyticsPreview() {
-  const bars = [
-    { label:'React Dev',  value:87, color:'#6366F1' },
-    { label:'Full Stack', value:74, color:'#8B5CF6' },
-    { label:'Frontend',   value:61, color:'#10B981' },
-    { label:'Node.js',    value:53, color:'#F59E0B' },
-    { label:'.NET Dev',   value:38, color:'#EF4444' },
+function EmailIntelligencePreview() {
+  const threads = [
+    { name:'Sarah Kim — TechCorp',        subject:'Re: React Developer application', badge:'Interview Invite', badgeColor:'#10B981' },
+    { name:'Recruiting — StartupXYZ',     subject:'Re: Full Stack Engineer role',    badge:'Replied',          badgeColor:'#6366F1' },
+    { name:'Talent Team — DigitalAgency', subject:'Re: Frontend Specialist',         badge:'Awaiting reply',   badgeColor:'#6B7280' },
   ];
   return (
     <PreviewShell>
       <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:7, marginBottom:14 }}>
         {[
-          { label:'Avg Match',   value:'62%', color:'#F59E0B' },
-          { label:'Top Match',   value:'87%', color:'#10B981' },
-          { label:'Jobs Ranked', value:'47',  color:'#6366F1' },
-          { label:'Proposals',   value:'3',   color:'#8B5CF6' },
+          { label:'Sent',      value:'12', color:'#6366F1' },
+          { label:'Replies',   value:'5',  color:'#8B5CF6' },
+          { label:'Interviews',value:'2',  color:'#10B981' },
+          { label:'Reply rate',value:'42%',color:'#F59E0B' },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background:'#111f38', border:'1px solid #1e2d45', borderRadius:8, padding:'9px 10px' }}>
             <p style={{ fontSize:17, fontWeight:800, color, lineHeight:1, marginBottom:3 }}>{value}</p>
@@ -325,18 +330,21 @@ function AnalyticsPreview() {
           </div>
         ))}
       </div>
-      <p style={{ fontSize:9, color:'#6B7280', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:9 }}>Match score ranking</p>
-      {bars.map(({ label, value, color }) => (
-        <div key={label} style={{ marginBottom:8 }}>
-          <div style={{ display:'flex', justifyContent:'space-between', marginBottom:4 }}>
-            <span style={{ fontSize:10, color:'#9CA3AF' }}>{label}</span>
-            <span style={{ fontSize:10, fontWeight:700, color }}>{value}%</span>
+      <p style={{ fontSize:9, color:'#6B7280', textTransform:'uppercase', letterSpacing:'0.07em', marginBottom:9 }}>Recruiter inbox</p>
+      <div style={{ display:'flex', flexDirection:'column', gap:7 }}>
+        {threads.map(t => (
+          <div key={t.name} style={{ background:'#111f38', border:'1px solid #1e2d45', borderRadius:8, padding:'8px 10px', display:'flex', alignItems:'center', gap:8 }}>
+            <div style={{ width:22, height:22, borderRadius:6, background:'rgba(6,182,212,0.15)', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+              <Mail size={10} color="#22D3EE" />
+            </div>
+            <div style={{ flex:1, minWidth:0 }}>
+              <p style={{ fontSize:10, fontWeight:600, color:'#F9FAFB', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{t.name}</p>
+              <p style={{ fontSize:9, color:'#6B7280', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{t.subject}</p>
+            </div>
+            <span style={{ fontSize:8, fontWeight:700, color:t.badgeColor, background:`${t.badgeColor}20`, padding:'3px 7px', borderRadius:10, flexShrink:0, whiteSpace:'nowrap' }}>{t.badge}</span>
           </div>
-          <div style={{ height:4, background:'#1a2744', borderRadius:2, overflow:'hidden' }}>
-            <div style={{ height:'100%', width:`${value}%`, background:color, borderRadius:2 }} />
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </PreviewShell>
   );
 }
@@ -346,8 +354,8 @@ const FEATURE_PREVIEWS = {
   1: <ResumePreview />,
   2: <JobMatchPreview />,
   3: <SkillGapPreview />,
-  4: <ProposalPreview />,
-  5: <AnalyticsPreview />,
+  4: <ApplicationStudioPreview />,
+  5: <EmailIntelligencePreview />,
 };
 
 /* ══════════════════════════════════════════
@@ -358,8 +366,8 @@ function FaqItem({ q, a }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{
-      background:   '#111827',
-      border:       `1px solid ${open ? 'rgba(99,102,241,0.35)' : '#1F2937'}`,
+      background:   'var(--bg-card)',
+      border:       `1px solid ${open ? 'rgba(99,102,241,0.35)' : 'var(--border)'}`,
       borderRadius: 12,
       overflow:     'hidden',
       transition:   'border-color 0.2s',
@@ -370,19 +378,19 @@ function FaqItem({ q, a }) {
           width:'100%', display:'flex', justifyContent:'space-between',
           alignItems:'center', padding:'16px 20px',
           background:'none', border:'none', cursor:'pointer',
-          color:'#F9FAFB', fontSize:14, fontWeight:500,
+          color:'var(--text-primary)', fontSize:14, fontWeight:500,
           textAlign:'left', gap:12, letterSpacing:'0.03em',
         }}
       >
         {q}
         {open
           ? <ChevronUp   size={16} color="#6366F1" style={{ flexShrink:0 }} />
-          : <ChevronDown size={16} color="#6B7280" style={{ flexShrink:0 }} />
+          : <ChevronDown size={16} color="var(--text-muted)" style={{ flexShrink:0 }} />
         }
       </button>
       {open && (
         <p style={{
-          padding:'0 20px 16px', fontSize:13, color:'#9CA3AF',
+          padding:'0 20px 16px', fontSize:13, color:'var(--text-secondary)',
           lineHeight:1.75, letterSpacing:'0.03em', animation:'fadeIn 0.2s ease',
         }}>
           {a}
@@ -398,12 +406,12 @@ function FaqItem({ q, a }) {
 
 function HowItWorks() {
   return (
-    <section style={{ padding:'72px 48px', borderBottom:'1px solid rgba(255,255,255,0.05)' }}>
+    <section style={{ padding:'72px 48px', borderBottom:'1px solid var(--border)' }}>
       <div style={{ textAlign:'center', marginBottom:52 }}>
         <p style={{ fontSize:13, fontWeight:700, color:'#6366F1', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:12 }}>
           How It Works
         </p>
-        <h2 style={{ fontSize:32, fontWeight:700, color:'#F9FAFB', letterSpacing:'0.02em' }}>
+        <h2 style={{ fontSize:32, fontWeight:700, color:'var(--text-primary)', letterSpacing:'0.02em' }}>
           From resume to offer in four steps
         </h2>
       </div>
@@ -425,20 +433,20 @@ function HowItWorks() {
             <div key={s.num} style={{ position:'relative', zIndex:1, textAlign:'center', padding:'0 16px' }}>
               <div style={{
                 width:48, height:48, borderRadius:'50%',
-                background:'#0B1020', border:`2px solid ${s.color}`,
+                background:'var(--bg)', border:`2px solid ${s.color}`,
                 display:'flex', alignItems:'center', justifyContent:'center',
                 margin:'0 auto 20px',
-                boxShadow:`0 0 0 6px #0B1020, 0 4px 16px ${s.color}40`,
+                boxShadow:`0 0 0 6px var(--bg), 0 4px 16px ${s.color}40`,
               }}>
                 <Icon size={19} color={s.color} />
               </div>
               <p style={{ fontSize:11, fontWeight:700, color:s.color, letterSpacing:'0.1em', marginBottom:8 }}>
                 STEP {s.num}
               </p>
-              <h4 style={{ fontSize:16, fontWeight:600, color:'#F9FAFB', marginBottom:6, letterSpacing:'0.01em' }}>
+              <h4 style={{ fontSize:16, fontWeight:600, color:'var(--text-primary)', marginBottom:6, letterSpacing:'0.01em' }}>
                 {s.title}
               </h4>
-              <p style={{ fontSize:12, color:'#6B7280', lineHeight:1.6, letterSpacing:'0.02em' }}>
+              <p style={{ fontSize:12, color:'var(--text-muted)', lineHeight:1.6, letterSpacing:'0.02em' }}>
                 {s.desc}
               </p>
             </div>
@@ -460,47 +468,47 @@ function ComparisonTable() {
         <p style={{ fontSize:13, fontWeight:700, color:'#6366F1', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:12 }}>
           Why It Matters
         </p>
-        <h2 style={{ fontSize:32, fontWeight:700, color:'#F9FAFB', letterSpacing:'0.02em' }}>
+        <h2 style={{ fontSize:32, fontWeight:700, color:'var(--text-primary)', letterSpacing:'0.02em' }}>
           Manual job hunting vs. FreelanceAI
         </h2>
       </div>
 
       <div style={{
         maxWidth:820, margin:'0 auto',
-        border:'1px solid rgba(255,255,255,0.08)', borderRadius:16,
+        border:'1px solid var(--border)', borderRadius:16,
         overflow:'hidden',
       }}>
         <div style={{
           display:'grid', gridTemplateColumns:'1.4fr 1fr 1fr',
-          background:'rgba(255,255,255,0.03)',
-          borderBottom:'1px solid rgba(255,255,255,0.08)',
+          background:'var(--bg-elevated)',
+          borderBottom:'1px solid var(--border)',
         }}>
           <div style={{ padding:'16px 20px' }} />
           <div style={{ padding:'16px 20px', textAlign:'center' }}>
-            <span style={{ fontSize:13, fontWeight:600, color:'#6B7280', letterSpacing:'0.03em' }}>Manual</span>
+            <span style={{ fontSize:13, fontWeight:600, color:'var(--text-muted)', letterSpacing:'0.03em' }}>Manual</span>
           </div>
           <div style={{ padding:'16px 20px', textAlign:'center', background:'rgba(99,102,241,0.08)' }}>
-            <span style={{ fontSize:13, fontWeight:700, color:'#A5B4FC', letterSpacing:'0.03em' }}>FreelanceAI</span>
+            <span style={{ fontSize:13, fontWeight:700, color:'var(--badge-primary-text)', letterSpacing:'0.03em' }}>FreelanceAI</span>
           </div>
         </div>
 
         {COMPARISON_ROWS.map((row, i) => (
           <div key={row.label} style={{
             display:'grid', gridTemplateColumns:'1.4fr 1fr 1fr',
-            borderBottom: i < COMPARISON_ROWS.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
+            borderBottom: i < COMPARISON_ROWS.length - 1 ? '1px solid var(--border)' : 'none',
           }}>
             <div style={{ padding:'16px 20px', display:'flex', alignItems:'center' }}>
-              <span style={{ fontSize:13, color:'#E5E7EB', letterSpacing:'0.02em' }}>{row.label}</span>
+              <span style={{ fontSize:13, color:'var(--text-secondary)', letterSpacing:'0.02em' }}>{row.label}</span>
             </div>
             <div style={{ padding:'16px 20px', textAlign:'center', display:'flex', alignItems:'center', justifyContent:'center' }}>
-              <span style={{ fontSize:12, color:'#6B7280', letterSpacing:'0.02em' }}>{row.manual}</span>
+              <span style={{ fontSize:12, color:'var(--text-muted)', letterSpacing:'0.02em' }}>{row.manual}</span>
             </div>
             <div style={{
               padding:'16px 20px', textAlign:'center', background:'rgba(99,102,241,0.04)',
               display:'flex', alignItems:'center', justifyContent:'center', gap:6,
             }}>
               <CheckCircle size={12} color="#10B981" style={{ flexShrink:0 }} />
-              <span style={{ fontSize:12, fontWeight:600, color:'#F9FAFB', letterSpacing:'0.02em' }}>{row.ai}</span>
+              <span style={{ fontSize:12, fontWeight:600, color:'var(--text-primary)', letterSpacing:'0.02em' }}>{row.ai}</span>
             </div>
           </div>
         ))}
@@ -533,15 +541,15 @@ function FeatureOverviewGrid({ active, onSelect }) {
               display:'flex', flexDirection:'column', alignItems:'flex-start', gap:10,
               padding:'16px 14px',
               borderRadius:14,
-              border:`1px solid ${isActive ? feat.color : 'rgba(255,255,255,0.06)'}`,
-              background: isActive ? `${feat.color}12` : 'rgba(255,255,255,0.02)',
+              border:`1px solid ${isActive ? feat.color : 'var(--border)'}`,
+              background: isActive ? `${feat.color}12` : 'var(--bg-elevated)',
               cursor:'pointer',
               textAlign:'left',
               transition:'all 0.2s ease',
               boxShadow: isActive ? `0 8px 24px ${feat.color}22` : 'none',
             }}
-            onMouseEnter={e => { if (!isActive) e.currentTarget.style.background='rgba(255,255,255,0.05)'; }}
-            onMouseLeave={e => { if (!isActive) e.currentTarget.style.background='rgba(255,255,255,0.02)'; }}
+            onMouseEnter={e => { if (!isActive) e.currentTarget.style.background='var(--border)'; }}
+            onMouseLeave={e => { if (!isActive) e.currentTarget.style.background='var(--bg-elevated)'; }}
           >
             <div style={{
               width:32, height:32, borderRadius:9,
@@ -553,12 +561,12 @@ function FeatureOverviewGrid({ active, onSelect }) {
             <div>
               <p style={{
                 fontSize:12, fontWeight:600,
-                color: isActive ? '#F9FAFB' : '#9CA3AF',
+                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                 marginBottom:2, letterSpacing:'0.02em',
               }}>
                 {feat.tag}
               </p>
-              <p style={{ fontSize:10, color:'#6B7280', lineHeight:1.4 }}>
+              <p style={{ fontSize:10, color:'var(--text-muted)', lineHeight:1.4 }}>
                 Step {i + 1}
               </p>
             </div>
@@ -614,11 +622,11 @@ function FeatureShowcase() {
         <p style={{ fontSize:13, fontWeight:700, color:'#6366F1', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:12 }}>
           Product Tour
         </p>
-        <h2 style={{ fontSize:36, fontWeight:700, color:'#F9FAFB', marginBottom:14, letterSpacing:'0.02em' }}>
+        <h2 style={{ fontSize:36, fontWeight:700, color:'var(--text-primary)', marginBottom:14, letterSpacing:'0.02em' }}>
           Everything you need, end to end
         </h2>
-        <p style={{ fontSize:15, color:'#9CA3AF', maxWidth:560, margin:'0 auto', lineHeight:1.75, letterSpacing:'0.03em' }}>
-          Five connected steps take you from raw resume to a tracked, tailored job application — powered by real data, not guesswork.
+        <p style={{ fontSize:15, color:'var(--text-secondary)', maxWidth:560, margin:'0 auto', lineHeight:1.75, letterSpacing:'0.03em' }}>
+          Five connected steps take you from raw resume to a tracked, tailored application — powered by real data, not guesswork.
         </p>
       </div>
 
@@ -627,8 +635,8 @@ function FeatureShowcase() {
       <div style={{
         maxWidth:    1100,
         margin:      '0 auto',
-        background:  'rgba(255,255,255,0.015)',
-        border:      '1px solid rgba(255,255,255,0.06)',
+        background:  'var(--bg-elevated)',
+        border:      '1px solid var(--border)',
         borderRadius:24,
         padding:     '44px',
         display:     'grid',
@@ -654,11 +662,11 @@ function FeatureShowcase() {
             </span>
           </div>
 
-          <h3 style={{ fontSize:30, fontWeight:700, color:'#F9FAFB', lineHeight:1.22, marginBottom:16, letterSpacing:'0.01em' }}>
+          <h3 style={{ fontSize:30, fontWeight:700, color:'var(--text-primary)', lineHeight:1.22, marginBottom:16, letterSpacing:'0.01em' }}>
             {f.title}
           </h3>
 
-          <p style={{ fontSize:14, color:'#9CA3AF', lineHeight:1.8, marginBottom:26, letterSpacing:'0.03em' }}>
+          <p style={{ fontSize:14, color:'var(--text-secondary)', lineHeight:1.8, marginBottom:26, letterSpacing:'0.03em' }}>
             {f.desc}
           </p>
 
@@ -672,7 +680,7 @@ function FeatureShowcase() {
                 }}>
                   <CheckCircle size={10} color={f.color} />
                 </div>
-                <span style={{ fontSize:13, color:'#9CA3AF', lineHeight:1.55, letterSpacing:'0.03em' }}>
+                <span style={{ fontSize:13, color:'var(--text-secondary)', lineHeight:1.55, letterSpacing:'0.03em' }}>
                   {b}
                 </span>
               </div>
@@ -685,16 +693,16 @@ function FeatureShowcase() {
               style={{
                 width:34, height:34, borderRadius:'50%',
                 display:'flex', alignItems:'center', justifyContent:'center',
-                background:'#111827', border:'1px solid #1e2d45',
-                cursor:'pointer', color:'#6B7280', transition:'all 0.15s',
+                background:'var(--bg-card)', border:'1px solid var(--border)',
+                cursor:'pointer', color:'var(--text-muted)', transition:'all 0.15s',
               }}
               onMouseEnter={e => { e.currentTarget.style.borderColor='#6366F1'; e.currentTarget.style.color='#6366F1'; e.currentTarget.style.background='rgba(99,102,241,0.08)'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor='#1e2d45'; e.currentTarget.style.color='#6B7280'; e.currentTarget.style.background='#111827'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.color='var(--text-muted)'; e.currentTarget.style.background='var(--bg-card)'; }}
             >
               <ChevronLeft size={15} />
             </button>
 
-            <span style={{ fontSize:12, color:'#6B7280', letterSpacing:'0.04em', minWidth:36, textAlign:'center' }}>
+            <span style={{ fontSize:12, color:'var(--text-muted)', letterSpacing:'0.04em', minWidth:36, textAlign:'center' }}>
               {active + 1} / {FEATURES.length}
             </span>
 
@@ -703,11 +711,11 @@ function FeatureShowcase() {
               style={{
                 width:34, height:34, borderRadius:'50%',
                 display:'flex', alignItems:'center', justifyContent:'center',
-                background:'#111827', border:'1px solid #1e2d45',
-                cursor:'pointer', color:'#6B7280', transition:'all 0.15s',
+                background:'var(--bg-card)', border:'1px solid var(--border)',
+                cursor:'pointer', color:'var(--text-muted)', transition:'all 0.15s',
               }}
               onMouseEnter={e => { e.currentTarget.style.borderColor='#6366F1'; e.currentTarget.style.color='#6366F1'; e.currentTarget.style.background='rgba(99,102,241,0.08)'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor='#1e2d45'; e.currentTarget.style.color='#6B7280'; e.currentTarget.style.background='#111827'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.color='var(--text-muted)'; e.currentTarget.style.background='var(--bg-card)'; }}
             >
               <ChevronRight size={15} />
             </button>
@@ -717,11 +725,11 @@ function FeatureShowcase() {
               style={{
                 display:'flex', alignItems:'center', gap:6,
                 background:'none', border:'none', cursor:'pointer',
-                color:'#6B7280', fontSize:12, letterSpacing:'0.03em',
+                color:'var(--text-muted)', fontSize:12, letterSpacing:'0.03em',
                 padding:'6px 10px', borderRadius:8, transition:'all 0.15s',
               }}
-              onMouseEnter={e => { e.currentTarget.style.color='#F9FAFB'; e.currentTarget.style.background='#111827'; }}
-              onMouseLeave={e => { e.currentTarget.style.color='#6B7280'; e.currentTarget.style.background='none'; }}
+              onMouseEnter={e => { e.currentTarget.style.color='var(--text-primary)'; e.currentTarget.style.background='var(--bg-card)'; }}
+              onMouseLeave={e => { e.currentTarget.style.color='var(--text-muted)'; e.currentTarget.style.background='none'; }}
             >
               {playing ? <Pause size={12}/> : <Play size={12}/>}
               {playing ? 'Pause' : 'Play'}
@@ -752,7 +760,7 @@ export default function Landing() {
   };
 
   return (
-    <div style={{ background:'#0B1020', minHeight:'100vh', overflowX:'hidden' }}>
+    <div style={{ background:'var(--bg)', minHeight:'100vh', overflowX:'hidden' }}>
 
       {/* ════════════════ NAVBAR ════════════════ */}
       <nav style={{
@@ -764,10 +772,10 @@ export default function Landing() {
         display:      'flex',
         alignItems:   'center',
         justifyContent:'space-between',
-        background:   'rgba(11,16,32,0.92)',
+        background:   'var(--topbar-bg)',
         backdropFilter:'blur(20px)',
         WebkitBackdropFilter:'blur(20px)',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        borderBottom: '1px solid var(--border)',
       }}>
 
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
@@ -777,13 +785,13 @@ export default function Landing() {
   <NexusLogo size={38} />
   <div>
     <p style={{
-      fontSize:14, fontWeight:800, color:'#F9FAFB',
+      fontSize:14, fontWeight:800, color:'var(--text-primary)',
       lineHeight:1.15, letterSpacing:'0.08em', textTransform:'uppercase',
     }}>
       NEXUS
     </p>
     <p style={{
-      fontSize:9, color:'#6B7280',
+      fontSize:9, color:'var(--text-muted)',
       letterSpacing:'0.08em', textTransform:'uppercase',
     }}>
       Freelance Platform
@@ -794,8 +802,8 @@ export default function Landing() {
 
         <div style={{
           display:'flex', gap:2, alignItems:'center',
-          background:'rgba(255,255,255,0.03)',
-          border:'1px solid rgba(255,255,255,0.06)',
+          background:'var(--bg-elevated)',
+          border:'1px solid var(--border)',
           borderRadius:30, padding:'4px 6px',
         }}>
           {[
@@ -807,12 +815,12 @@ export default function Landing() {
               key={label}
               href={href}
               style={{
-                fontSize:13, color:'#9CA3AF', textDecoration:'none',
+                fontSize:13, color:'var(--text-secondary)', textDecoration:'none',
                 padding:'6px 16px', borderRadius:24, letterSpacing:'0.03em',
                 transition:'all 0.15s',
               }}
-              onMouseEnter={e => { e.currentTarget.style.color='#F9FAFB'; e.currentTarget.style.background='rgba(255,255,255,0.06)'; }}
-              onMouseLeave={e => { e.currentTarget.style.color='#9CA3AF'; e.currentTarget.style.background='transparent'; }}
+              onMouseEnter={e => { e.currentTarget.style.color='var(--text-primary)'; e.currentTarget.style.background='var(--border)'; }}
+              onMouseLeave={e => { e.currentTarget.style.color='var(--text-secondary)'; e.currentTarget.style.background='transparent'; }}
             >
               {label}
             </a>
@@ -820,16 +828,17 @@ export default function Landing() {
         </div>
 
         <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+          <ThemeToggle />
           <button
             onClick={() => navigate('/login')}
             style={{
               padding:'8px 18px', background:'transparent',
-              border:'1px solid rgba(255,255,255,0.1)',
+              border:'1px solid var(--border)',
               borderRadius:10, cursor:'pointer', fontSize:13, fontWeight:500,
-              color:'#9CA3AF', letterSpacing:'0.03em', transition:'all 0.15s',
+              color:'var(--text-secondary)', letterSpacing:'0.03em', transition:'all 0.15s',
             }}
-            onMouseEnter={e => { e.currentTarget.style.color='#F9FAFB'; e.currentTarget.style.borderColor='rgba(255,255,255,0.2)'; e.currentTarget.style.background='rgba(255,255,255,0.04)'; }}
-            onMouseLeave={e => { e.currentTarget.style.color='#9CA3AF'; e.currentTarget.style.borderColor='rgba(255,255,255,0.1)'; e.currentTarget.style.background='transparent'; }}
+            onMouseEnter={e => { e.currentTarget.style.color='var(--text-primary)'; e.currentTarget.style.borderColor='var(--border-light)'; e.currentTarget.style.background='var(--bg-elevated)'; }}
+            onMouseLeave={e => { e.currentTarget.style.color='var(--text-secondary)'; e.currentTarget.style.borderColor='var(--border)'; e.currentTarget.style.background='transparent'; }}
           >
             Sign in
           </button>
@@ -881,13 +890,14 @@ export default function Landing() {
         <p
           className="anim-fadeInUp delay-1"
           style={{
-            fontSize:18, color:'#9CA3AF',
+            fontSize:18, color:'var(--text-secondary)',
             maxWidth:520, margin:'0 auto 56px',
             lineHeight:1.75, letterSpacing:'0.03em',
           }}
         >
-          Analyze resumes, match real LinkedIn jobs, generate AI proposals,
-          and track your career growth — all in one platform.
+          Engineer your career edge. Match high-fit opportunities, tailor target-aligned
+          application kits, and automate recruiter outreach all within a unified AI
+          intelligence platform.
         </p>
 
         <div
@@ -914,7 +924,7 @@ export default function Landing() {
             onDrop={handleDrop}
             onClick={() => navigate('/register')}
             style={{
-              background:  dragging ? 'rgba(99,102,241,0.08)' : 'rgba(17,24,39,0.9)',
+              background:  dragging ? 'rgba(99,102,241,0.08)' : 'var(--bg-card)',
               border:      `2px dashed ${dragging ? '#6366F1' : 'rgba(99,102,241,0.35)'}`,
               borderRadius:20,
               padding:     '52px 40px',
@@ -948,10 +958,10 @@ export default function Landing() {
               <Upload size={28} color="#A5B4FC" />
             </div>
 
-            <p style={{ fontSize:18, fontWeight:700, color:'#F9FAFB', marginBottom:8, letterSpacing:'0.02em' }}>
+            <p style={{ fontSize:18, fontWeight:700, color:'var(--text-primary)', marginBottom:8, letterSpacing:'0.02em' }}>
               {dragging ? 'Drop to analyze' : 'Drop your resume here'}
             </p>
-            <p style={{ fontSize:13, color:'#6B7280', marginBottom:28, letterSpacing:'0.03em' }}>
+            <p style={{ fontSize:13, color:'var(--text-muted)', marginBottom:28, letterSpacing:'0.03em' }}>
               PDF or DOCX · Max 5MB · Results in under 10 seconds
             </p>
 
@@ -966,8 +976,8 @@ export default function Landing() {
               }}>
                 <Sparkles size={15} /> Analyze My Resume Free
               </div>
-              <span style={{ fontSize:13, color:'#4B5563', letterSpacing:'0.03em' }}>or</span>
-              <span style={{ fontSize:13, color:'#9CA3AF', letterSpacing:'0.03em' }}>browse to upload</span>
+              <span style={{ fontSize:13, color:'var(--text-muted)', letterSpacing:'0.03em' }}>or</span>
+              <span style={{ fontSize:13, color:'var(--text-secondary)', letterSpacing:'0.03em' }}>browse to upload</span>
             </div>
           </div>
 
@@ -975,7 +985,7 @@ export default function Landing() {
             {['Free forever','No credit card','Instant results'].map(t => (
               <div key={t} style={{ display:'flex', alignItems:'center', gap:5 }}>
                 <CheckCircle size={12} color="#10B981" />
-                <span style={{ fontSize:12, color:'#6B7280', letterSpacing:'0.03em' }}>{t}</span>
+                <span style={{ fontSize:12, color:'var(--text-muted)', letterSpacing:'0.03em' }}>{t}</span>
               </div>
             ))}
           </div>
@@ -985,9 +995,9 @@ export default function Landing() {
       {/* ════════════════ STATS BAR ════════════════ */}
       <section style={{
         padding:'36px 48px',
-        borderTop:'1px solid rgba(255,255,255,0.05)',
-        borderBottom:'1px solid rgba(255,255,255,0.05)',
-        background:'rgba(255,255,255,0.01)',
+        borderTop:'1px solid var(--border)',
+        borderBottom:'1px solid var(--border)',
+        background:'var(--bg-elevated)',
       }}>
         <div style={{
           maxWidth:820, margin:'0 auto',
@@ -1003,7 +1013,7 @@ export default function Landing() {
               }}>
                 {s.value}
               </p>
-              <p style={{ fontSize:13, color:'#6B7280', letterSpacing:'0.04em' }}>{s.label}</p>
+              <p style={{ fontSize:13, color:'var(--text-muted)', letterSpacing:'0.04em' }}>{s.label}</p>
             </div>
           ))}
         </div>
@@ -1015,7 +1025,7 @@ export default function Landing() {
       </div>
 
       {/* ════════════════ FEATURE SHOWCASE ════════════════ */}
-      <div id="tour" style={{ borderBottom:'1px solid rgba(255,255,255,0.05)' }}>
+      <div id="tour" style={{ borderBottom:'1px solid var(--border)' }}>
         <FeatureShowcase />
       </div>
 
@@ -1023,12 +1033,12 @@ export default function Landing() {
       <ComparisonTable />
 
       {/* ════════════════ FAQ ════════════════ */}
-      <section id="faq" style={{ padding:'80px 48px', background:'rgba(17,24,39,0.4)' }}>
+      <section id="faq" style={{ padding:'80px 48px', background:'var(--bg-elevated)' }}>
         <div style={{ textAlign:'center', marginBottom:48 }}>
           <p style={{ fontSize:13, fontWeight:700, color:'#6366F1', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:12 }}>
             FAQ
           </p>
-          <h2 style={{ fontSize:36, fontWeight:700, color:'#F9FAFB', letterSpacing:'0.02em' }}>
+          <h2 style={{ fontSize:36, fontWeight:700, color:'var(--text-primary)', letterSpacing:'0.02em' }}>
             Frequently asked questions
           </h2>
         </div>
@@ -1048,10 +1058,10 @@ export default function Landing() {
         }}>
           <div style={{ position:'absolute', top:'-50px', right:'-50px', width:220, height:220, background:'radial-gradient(ellipse,rgba(139,92,246,0.12),transparent 70%)', pointerEvents:'none' }} />
           <div style={{ position:'absolute', bottom:'-40px', left:'-40px', width:180, height:180, background:'radial-gradient(ellipse,rgba(99,102,241,0.08),transparent 70%)', pointerEvents:'none' }} />
-          <h2 style={{ fontSize:32, fontWeight:700, color:'#F9FAFB', marginBottom:12, letterSpacing:'0.01em', lineHeight:1.25 }}>
+          <h2 style={{ fontSize:32, fontWeight:700, color:'var(--text-primary)', marginBottom:12, letterSpacing:'0.01em', lineHeight:1.25 }}>
             Start your AI-powered career today
           </h2>
-          <p style={{ fontSize:15, color:'#9CA3AF', marginBottom:32, lineHeight:1.7, letterSpacing:'0.03em' }}>
+          <p style={{ fontSize:15, color:'var(--text-secondary)', marginBottom:32, lineHeight:1.7, letterSpacing:'0.03em' }}>
             Join 50,000+ freelancers using AI to land better clients and earn more.
           </p>
           <button
@@ -1074,7 +1084,7 @@ export default function Landing() {
       </section>
 
       {/* ════════════════ FOOTER ════════════════ */}
-      <footer style={{ borderTop:'1px solid rgba(255,255,255,0.05)', padding:'56px 52px 28px' }}>
+      <footer style={{ borderTop:'1px solid var(--border)', padding:'56px 52px 28px' }}>
         <div style={{
           maxWidth:1100, margin:'0 auto 40px',
           display:'grid', gridTemplateColumns:'1.4fr 1fr 1fr 1fr', gap:32,
@@ -1082,13 +1092,13 @@ export default function Landing() {
           <div>
             <div style={{ display:'flex', alignItems:'center', gap:9, marginBottom:14 }}>
   <NexusLogo size={28} />
-  <span style={{ fontSize:15, fontWeight:800, color:'#F9FAFB', letterSpacing:'0.08em', textTransform:'uppercase' }}>
+  <span style={{ fontSize:15, fontWeight:800, color:'var(--text-primary)', letterSpacing:'0.08em', textTransform:'uppercase' }}>
     NEXUS
   </span>
 </div>
-<p style={{ fontSize:12, color:'#6B7280', lineHeight:1.7, maxWidth:220 }}>
+<p style={{ fontSize:12, color:'var(--text-muted)', lineHeight:1.7, maxWidth:220 }}>
   AI-powered career assistant for freelancers — resume analysis,
-  job matching, and proposal generation.
+  job matching, and tailored application kits.
 </p>
           </div>
 
@@ -1098,12 +1108,12 @@ export default function Landing() {
             { title:'Resources', links:['Career Tips','Documentation'] },
           ].map(col => (
             <div key={col.title}>
-              <p style={{ fontSize:11, fontWeight:700, color:'#9CA3AF', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:16 }}>
+              <p style={{ fontSize:11, fontWeight:700, color:'var(--text-secondary)', textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:16 }}>
                 {col.title}
               </p>
               <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
                 {col.links.map(l => (
-                  <a key={l} href="#" style={{ fontSize:13, color:'#6B7280', textDecoration:'none' }}>{l}</a>
+                  <a key={l} href="#" style={{ fontSize:13, color:'var(--text-muted)', textDecoration:'none' }}>{l}</a>
                 ))}
               </div>
             </div>
@@ -1112,11 +1122,11 @@ export default function Landing() {
 
        <div style={{ display:'flex', alignItems:'center', gap:9 }}>
   <NexusLogo size={20} />
-  <span style={{ fontSize:12, color:'#4B5563', letterSpacing:'0.05em' }}>
+  <span style={{ fontSize:12, color:'var(--text-muted)', letterSpacing:'0.05em' }}>
     NEXUS © 2025
   </span>
 </div>
-<p style={{ fontSize:12, color:'#374151' }}>
+<p style={{ fontSize:12, color:'var(--text-muted)' }}>
   Final Year Project · Nexus Freelance Platform
 </p>
       </footer>

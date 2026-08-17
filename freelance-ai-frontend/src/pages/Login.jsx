@@ -5,6 +5,7 @@ import Button   from '../components/ui/Button';
 import Input    from '../components/ui/Input';
 import { Sparkles, Mail, Lock, ArrowRight } from 'lucide-react';
 import NexusLogo from '../components/ui/NexusLogo';
+import ThemeToggle from '../components/ui/ThemeToggle';
 
 export default function Login() {
   const { login, loading } = useAuth();
@@ -33,6 +34,11 @@ export default function Login() {
       position:       'relative',
       overflow:       'hidden',
     }}>
+      {/* Theme toggle */}
+      <div style={{ position:'absolute', top:20, right:24, zIndex:10 }}>
+        <ThemeToggle />
+      </div>
+
       {/* Background glows */}
       <div style={{
         position:   'absolute', top:'20%', left:'30%',
@@ -54,7 +60,7 @@ export default function Login() {
           <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:10, marginBottom:8 }}>
     <NexusLogo size={40} />
     <p style={{
-      fontSize:20, fontWeight:800, color:'#F9FAFB',
+      fontSize:20, fontWeight:800, color:'var(--text-primary)',
       letterSpacing:'0.08em', textTransform:'uppercase',
     }}>
       NEXUS

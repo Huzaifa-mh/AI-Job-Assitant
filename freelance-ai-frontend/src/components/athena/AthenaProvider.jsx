@@ -25,7 +25,7 @@ const friendlyError = (error) => {
 };
 
 export function AthenaProvider({ children }) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const storageKey = storageKeyFor(user);
 
   const [messages, setMessages]     = useState(() => loadMessages(storageKey));
@@ -79,6 +79,19 @@ export function AthenaProvider({ children }) {
     const trimmed = text.trim();
     if (!trimmed || isSending) return;
     const userMsg = { id: crypto.randomUUID(), role: 'user', content: trimmed, animate: false };
+
+    // Belt-and-suspenders: the widget only mounts for authenticated users, but
+    // never let a RAG request go out without a valid user + JWT pair (e.g. a
+    // token that expired mid-session before the 401 interceptor catches up).
+    if (!isAuthenticated) {
+      setMessages(m => [...m, userMsg, {
+        id: crypto.randomUUID(), role: 'assistant',
+        content: 'Please sign in to chat with Athena — your session has expired or you\'re not logged in.',
+        pending: false, isError: true,
+      }]);
+      return;
+    }
+
     setMessages(m => [...m, userMsg]);
     requestReply([...messages, userMsg], trimmed);
   };
